@@ -412,6 +412,11 @@ classDiagram
         +pares(datos)
         +bytes()
     }
+    class GestionUsuarios {
+        -supabase
+        +eliminar(usuario_id)
+        +restablecer_password(usuario_id)
+    }
     class GestorConexiones {
         -supabase
         -usuario
@@ -509,6 +514,7 @@ classDiagram
     ControladorVerificacion --> Validador
     ControladorVerificacion --> VerificadorBatch
     Exception <|-- ErrorGitHub
+    GestionUsuarios --> SupabaseClient
     GestorConexiones --> SupabaseClient
     IntegracionGitHub --> ErrorGitHub
     LogAuditoria --> SupabaseClient
