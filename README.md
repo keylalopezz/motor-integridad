@@ -304,6 +304,7 @@ classDiagram
         +registrar(usuario, password, acepta_privacidad)
         +login(usuario, password, cliente, origen)
         +login_admin(usuario, password, cliente)
+        +ingresar(usuario, password, cliente)
         +iniciar_sesion(usuario, cliente)
         +cerrar_sesion(usuario, motivo, duracion_min, sesion_id)
         +actualizar_actividad(usuario, sesion_id)
