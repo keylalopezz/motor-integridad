@@ -239,3 +239,26 @@ def test_panel_admin_muestra_la_salud_de_la_plataforma(datos_admin):
     app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
     assert any("Validación pre-escritura" in m.value for m in app.markdown)
     assert "Errores en el log" in {m.label for m in app.metric}
+
+
+def test_registro_requiere_la_casilla_de_privacidad():
+    with patch("controlador.controlador_auth.ControladorAuth.registrar", return_value=(True, "ok")) as registrar:
+        app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
+        boton = next(b for b in app.button if b.label == "Registrarse")
+        assert boton.disabled
+        campos = {t.label: t for t in app.text_input}
+        campos["Nombre de usuario"].input("Nuevo")
+        campos["Nueva Contraseña"].input("secreto1")
+        app.checkbox(key="acepta_privacidad").check()
+        app = sin_errores(app.run())
+        boton = next(b for b in app.button if b.label == "Registrarse")
+        assert not boton.disabled
+        app = sin_errores(boton.click().run())
+    registrar.assert_called_once_with("Nuevo", "secreto1", True)
+    assert "Cuenta creada" in app.success[0].value
+
+
+def test_login_abre_la_politica_de_privacidad():
+    app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
+    app = sin_errores(app.button(key="politica_pie").click().run())
+    assert any("Ley N.° 29733" in m.value for m in app.markdown)

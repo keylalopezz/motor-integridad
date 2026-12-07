@@ -6,12 +6,22 @@ import time
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from controlador.controlador_auth import ControladorAuth
 from modelo.administrador import admin_configurado
+from modelo import politica_privacidad
 from vista.cliente import cliente_actual
 
 st.markdown("<h1 style='text-align: center; color: #f8fafc; font-size: 3rem;'>🛡️ Motor de Integridad Multibase de Datos No SQL</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: #94a3b8; font-size: 1.2rem; margin-bottom: 2rem;'>Tu motor de integridad cloud-native</p>", unsafe_allow_html=True)
 
 controlador = ControladorAuth()
+
+
+@st.dialog("Política de privacidad", width="large")
+def ver_politica():
+    """Ventana emergente con la política completa (Ley 29733)."""
+    st.markdown(politica_privacidad.texto())
+    if st.button("Entendido", type="primary", width="stretch"):
+        st.rerun()
+
 
 if "aviso_sesion" in st.session_state:
     st.warning(st.session_state.pop("aviso_sesion"))
@@ -46,11 +56,16 @@ with col2:
         st.markdown("### Crea tu cuenta")
         user_reg = st.text_input("Nombre de usuario", help="3 a 30 caracteres: letras, números, guion o guion bajo.")
         pass_reg = st.text_input("Nueva Contraseña", type="password", help="Mínimo 6 caracteres.")
-        submit_reg = st.button("Registrarse", width="stretch")
-        
+        if st.button("📄 Leer la política de privacidad", key="leer_politica", type="tertiary"):
+            ver_politica()
+        acepta = st.checkbox("He leído y acepto la política de privacidad y el tratamiento de mis datos "
+                             "personales (Ley N.° 29733).", key="acepta_privacidad")
+        submit_reg = st.button("Registrarse", width="stretch", disabled=not acepta,
+                               help=None if acepta else "Primero acepta la política de privacidad.")
+
         if submit_reg:
             if user_reg and pass_reg:
-                exito, msj = controlador.registrar(user_reg, pass_reg)
+                exito, msj = controlador.registrar(user_reg, pass_reg, acepta)
                 if exito:
                     st.success("✅ Cuenta creada con éxito. Ahora inicia sesión.")
                 else:
@@ -82,3 +97,8 @@ with col2:
                         st.error(f"❌ {msj}")
                 else:
                     st.warning("Completa ambos campos.")
+
+with col2:
+    st.write("")
+    if st.button("🔒 Política de privacidad", key="politica_pie", type="tertiary", width="stretch"):
+        ver_politica()

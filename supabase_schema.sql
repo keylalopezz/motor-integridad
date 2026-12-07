@@ -14,7 +14,9 @@ create table if not exists usuarios_sistema (
   usuario text unique not null,
   password_hash text not null,
   creado_en timestamptz default now(),
-  ultimo_acceso timestamptz default now()
+  ultimo_acceso timestamptz default now(),
+  privacidad_aceptada_en timestamptz,
+  privacidad_version text
 );
 
 -- Tabla de reglas (Multi-Tenant)

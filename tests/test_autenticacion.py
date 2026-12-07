@@ -17,27 +17,27 @@ def crear_auth(usuarios_existentes=()):
 
 def test_rechaza_usuario_con_espacios_internos():
     auth, tabla = crear_auth()
-    ok, msj = auth.registrar_usuario("ana maria", "secreto1")
+    ok, msj = auth.registrar_usuario("ana maria", "secreto1", True)
     assert not ok and "sin espacios" in msj
     tabla.insert.assert_not_called()
 
 
 def test_rechaza_usuario_corto_y_password_corta():
     auth, _ = crear_auth()
-    assert not auth.registrar_usuario("ab", "secreto1")[0]
-    assert not auth.registrar_usuario("ana", "123")[0]
+    assert not auth.registrar_usuario("ab", "secreto1", True)[0]
+    assert not auth.registrar_usuario("ana", "123", True)[0]
 
 
 def test_quita_espacios_al_registrar():
     auth, tabla = crear_auth()
-    ok, _ = auth.registrar_usuario("  Gordo  ", "secreto1")
+    ok, _ = auth.registrar_usuario("  Gordo  ", "secreto1", True)
     assert ok
     assert tabla.insert.call_args[0][0]["usuario"] == "Gordo"
 
 
 def test_duplicado_sin_distinguir_mayusculas():
     auth, tabla = crear_auth(usuarios_existentes=["gordo"])
-    ok, msj = auth.registrar_usuario("GORDO", "secreto1")
+    ok, msj = auth.registrar_usuario("GORDO", "secreto1", True)
     assert not ok and "ya existe" in msj
     tabla.select.return_value.ilike.assert_called_with("usuario", "GORDO")
     tabla.insert.assert_not_called()
@@ -45,7 +45,7 @@ def test_duplicado_sin_distinguir_mayusculas():
 
 def test_guion_bajo_se_escapa_en_la_busqueda():
     auth, tabla = crear_auth()
-    auth.registrar_usuario("user_1", "secreto1")
+    auth.registrar_usuario("user_1", "secreto1", True)
     tabla.select.return_value.ilike.assert_called_with("usuario", r"user\_1")
 
 
@@ -78,3 +78,35 @@ def test_login_no_acepta_comodines():
     auth, tabla = crear_auth_login([{"usuario": "Keyla", "password_hash": _hash("secreto1")}])
     assert not auth.verificar_login("%", "secreto1")[0]
     tabla.select.assert_not_called()
+
+
+# --------------------------------------------------------------------------- política de privacidad (Ley 29733)
+
+def test_registro_exige_aceptar_la_politica_de_privacidad():
+    auth, tabla = crear_auth()
+    ok, msj = auth.registrar_usuario("Gordo", "secreto1")
+    assert not ok and "política de privacidad" in msj
+    tabla.insert.assert_not_called()
+
+
+def test_registro_guarda_fecha_y_version_de_la_aceptacion():
+    from modelo.politica_privacidad import VERSION
+    auth, tabla = crear_auth()
+    assert auth.registrar_usuario("Gordo", "secreto1", True)[0]
+    fila = tabla.insert.call_args[0][0]
+    assert fila["privacidad_version"] == VERSION and fila["privacidad_aceptada_en"]
+
+
+def test_registro_sin_migracion_de_privacidad_crea_la_cuenta_igual():
+    auth, tabla = crear_auth()
+    tabla.insert.return_value.execute.side_effect = [
+        RuntimeError("Could not find the 'privacidad_aceptada_en' column of 'usuarios_sistema'"), MagicMock()]
+    ok, _ = auth.registrar_usuario("Gordo", "secreto1", True)
+    assert ok and "privacidad_version" not in tabla.insert.call_args[0][0]
+
+
+def test_texto_de_la_politica():
+    from modelo import politica_privacidad
+    texto = politica_privacidad.texto()
+    for fragmento in ("Ley N.° 29733", "ARCO", "administrador", "bcrypt", "flujo transfronterizo", politica_privacidad.VERSION):
+        assert fragmento in texto

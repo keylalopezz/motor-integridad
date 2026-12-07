@@ -6,6 +6,7 @@ import bcrypt
 from typing import Dict, Tuple, Optional
 from .supabase_client import SupabaseClient
 from .registro_logs import obtener_logger
+from .politica_privacidad import VERSION as VERSION_PRIVACIDAD
 
 log = obtener_logger("autenticacion")
 
@@ -17,13 +18,16 @@ class Autenticacion:
         """Obtiene el cliente de Supabase."""
         self.supabase = SupabaseClient().get_client()
 
-    def registrar_usuario(self, usuario: str, password: str) -> Tuple[bool, str]:
+    def registrar_usuario(self, usuario: str, password: str, acepta_privacidad: bool = False) -> Tuple[bool, str]:
         """Crea una cuenta tras validar el nombre (3-30 caracteres) y la contraseña (mínimo 6).
 
+        Exige aceptar la política de privacidad (Ley 29733): guarda la fecha y la versión aceptadas.
         Devuelve ``(exito, mensaje)``; rechaza duplicados sin distinguir mayúsculas.
         """
         if not self.supabase:
             return False, "Error de conexión a Supabase."
+        if not acepta_privacidad:
+            return False, "Debes leer y aceptar la política de privacidad para crear tu cuenta."
 
         usuario = (usuario or "").strip()
         if not USUARIO_VALIDO.fullmatch(usuario):
@@ -39,10 +43,17 @@ class Autenticacion:
                 return False, "El usuario ya existe."
 
             password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-            self.supabase.table('usuarios_sistema').insert({
-                "usuario": usuario,
-                "password_hash": password_hash
-            }).execute()
+            fila = {"usuario": usuario, "password_hash": password_hash}
+            consentimiento = {"privacidad_aceptada_en": datetime.now(timezone.utc).isoformat(),
+                              "privacidad_version": VERSION_PRIVACIDAD}
+            try:
+                self.supabase.table('usuarios_sistema').insert({**fila, **consentimiento}).execute()
+            except Exception as e:
+                # Migración 007 pendiente: la cuenta se crea igual y queda constancia en el log
+                if "privacidad" not in str(e):
+                    raise
+                log.warning("Falta la migración 007: no se guardó la aceptación de privacidad", extra={"usuario": usuario})
+                self.supabase.table('usuarios_sistema').insert(fila).execute()
             log.info("Cuenta creada", extra={"usuario": usuario})
             return True, "Usuario registrado exitosamente."
         except Exception as e:

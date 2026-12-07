@@ -9,6 +9,7 @@ from modelo.autenticacion import Autenticacion
 from modelo.administrador import verificar_admin
 from modelo.bitacora_admin import BitacoraAdmin
 from modelo.bloqueo import bloqueado_hasta, mensaje_bloqueo, politica
+from modelo.politica_privacidad import VERSION as VERSION_PRIVACIDAD
 from modelo.metricas_uso import MetricasUso
 from modelo.sesiones import RegistroSesiones
 from modelo.registro_logs import obtener_logger
@@ -21,11 +22,11 @@ class ControladorAuth:
         self.auth = Autenticacion()
         self.sesiones = RegistroSesiones()
 
-    def registrar(self, usuario: str, password: str) -> Tuple[bool, str]:
-        """Crea una cuenta; devuelve ``(exito, mensaje)``."""
-        exito, mensaje = self.auth.registrar_usuario(usuario, password)
+    def registrar(self, usuario: str, password: str, acepta_privacidad: bool = False) -> Tuple[bool, str]:
+        """Crea una cuenta si se aceptó la política de privacidad; devuelve ``(exito, mensaje)``."""
+        exito, mensaje = self.auth.registrar_usuario(usuario, password, acepta_privacidad)
         if exito:
-            MetricasUso((usuario or "").strip()).registrar("registro")
+            MetricasUso((usuario or "").strip()).registrar("registro", {"privacidad": VERSION_PRIVACIDAD})
         return exito, mensaje
 
     def _bloqueo(self, usuario: str, es_admin: bool):

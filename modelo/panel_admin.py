@@ -335,7 +335,8 @@ def ficha_usuario(datos: Dict[str, Any], usuario: str, ahora: Optional[datetime]
         "Usuario": usuario,
         "Estado": resumen.get("Estado", "—"),
         "Cuenta creada": fecha_local(perfil_db.get("creado_en")),
-        "Política de privacidad aceptada": fecha_local(perfil_db.get("privacidad_aceptada_en"))
+        "Política de privacidad aceptada": (f"{fecha_local(perfil_db.get('privacidad_aceptada_en'))} · versión "
+                                            f"{perfil_db.get('privacidad_version') or '—'}")
         if perfil_db.get("privacidad_aceptada_en") else "No registrada",
         "Último acceso": fecha_local(perfil_db.get("ultimo_acceso")),
         "Sesiones en el periodo": resumen.get("Sesiones", 0),
