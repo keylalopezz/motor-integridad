@@ -65,6 +65,13 @@ def datos_admin(dias: int) -> Dict:
     return PanelAdmin().cargar(dias)
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def comunidad(dias: int) -> Dict:
+    """Totales anónimos de la comunidad (iguales para todos: se comparten entre sesiones 5 minutos)."""
+    from modelo.estadisticas_comunidad import leer_datos
+    return leer_datos(dias)
+
+
 def invalidar() -> None:
     """Descarta la caché después de crear, eliminar o escanear (los datos cambiaron)."""
     for funcion in (reglas, violaciones, motores, github_configurado, eventos, historial):
