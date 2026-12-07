@@ -7,7 +7,7 @@ subir ``VERSION`` para saber qué versión aceptó cada persona.
 
 from .supabase_client import obtener_config
 
-VERSION = "1.0 (07/12/2026)"
+VERSION = "1.1 (07/12/2026)"
 CONTACTO_POR_DEFECTO = "las Issues del repositorio github.com/keylalopezz/motor-integridad"
 
 
@@ -44,17 +44,19 @@ curso Base de Datos II de la Universidad Privada de Tacna.
 - Mejorar la plataforma y mostrar en la página *Comunidad* estadísticas **agregadas y anónimas** (por
   ejemplo, el motor más usado), que nunca te identifican.
 
-**4. Quién puede verlos.** El **administrador** de la plataforma puede consultar tu actividad en modo de
-solo lectura para dar soporte y mantener la seguridad. **Nunca ve tus contraseñas ni tokens**, y el host
-y el usuario de tus bases de datos le aparecen ocultos en parte. Cada consulta y exportación que hace el
-administrador queda registrada en una bitácora. No vendemos ni cedemos tus datos a terceros.
+**4. Quién puede verlos.** El **administrador** de la plataforma puede consultar tu actividad para dar
+soporte y mantener la seguridad. **Nunca ve tus contraseñas ni tokens**, y el host y el usuario de tus
+bases de datos le aparecen ocultos en parte. Solo puede cambiar dos cosas de tu cuenta: **restablecer tu
+contraseña** (te entrega una temporal si la olvidaste) y **eliminar tu cuenta** (por ejemplo, si lo
+pides o si es un duplicado). Cada consulta, exportación y cambio que hace queda registrado en una
+bitácora. No vendemos ni cedemos tus datos a terceros.
 
 **5. Dónde se guardan.** En servicios en la nube (Supabase para los datos y Streamlit Community Cloud para
 la aplicación), que pueden estar fuera del Perú. Al aceptar, consientes este flujo transfronterizo, que
 se realiza solo para prestarte el servicio. La conexión viaja cifrada (HTTPS/TLS).
 
-**6. Cuánto tiempo.** Mientras tu cuenta exista. Los registros de actividad se usan para seguridad y
-estadísticas y se pueden eliminar junto con tu cuenta.
+**6. Cuánto tiempo.** Mientras tu cuenta exista. Al eliminarla se borran tus reglas, anomalías,
+conexiones, sesiones y actividad; solo se conservan los intentos de acceso como historial de seguridad.
 
 **7. Tus derechos (ARCO).** Puedes solicitar el **acceso, rectificación, cancelación u oposición** al
 tratamiento de tus datos, y revocar tu consentimiento, escribiendo a través de {contacto()}. Si no

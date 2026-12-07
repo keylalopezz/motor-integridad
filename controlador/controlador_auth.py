@@ -104,10 +104,12 @@ class ControladorAuth:
         self.sesiones.cerrar(sesion_id, motivo)
         log.info("Sesión finalizada (%s) tras %.1f min", motivo, duracion_min, extra={"usuario": usuario})
 
-    def actualizar_actividad(self, usuario: str, sesion_id: Optional[str] = None):
-        """Marca la actividad reciente del usuario y de su sesión."""
-        self.auth.actualizar_actividad(usuario)
-        self.sesiones.marcar_actividad(sesion_id)
+    def actualizar_actividad(self, usuario: str, sesion_id: Optional[str] = None) -> Optional[bool]:
+        """Marca la actividad reciente del usuario y de su sesión; ``False`` si la cuenta ya no existe."""
+        existe = self.auth.actualizar_actividad(usuario)
+        if existe is not False:
+            self.sesiones.marcar_actividad(sesion_id)
+        return existe
 
     def obtener_usuarios_activos(self, minutos: int = 5) -> list:
         """Lista los usuarios activos en los últimos ``minutos``."""

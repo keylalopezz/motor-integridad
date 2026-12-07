@@ -1,4 +1,4 @@
-"""Datos del panel de administrador: actividad completa de cada usuario, en modo solo lectura.
+"""Datos del panel de administrador: actividad completa de cada usuario (lectura; los cambios están en ``gestion_usuarios``).
 
 ``PanelAdmin.cargar`` lee las tablas de Supabase una vez; el resto de funciones son puras (reciben
 esos datos y devuelven filas listas para mostrar o exportar), lo que permite probarlas sin red.

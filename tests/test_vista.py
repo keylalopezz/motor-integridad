@@ -235,7 +235,7 @@ def test_app_admin_solo_ve_el_panel(datos_admin, supabase_simulado):
     app.session_state["es_admin"] = True
     app = sin_errores(app.run())
     assert app.title[0].value == "🛡️ Panel de administración"
-    assert any("Solo lectura" in c.value for c in app.sidebar.caption)
+    assert any("bitácora" in c.value for c in app.sidebar.caption)
     assert app.session_state["admin_seccion"] == "dashboard"
     assert app.header[0].value == "📊 Dashboard global"
 
@@ -310,3 +310,64 @@ def test_login_abre_la_politica_de_privacidad():
     app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
     app = sin_errores(app.button(key="politica_pie").click().run())
     assert any("Ley N.° 29733" in m.value for m in app.markdown)
+
+
+# --------------------------------------------------------------------------- gestión de usuarios
+
+@pytest.fixture
+def datos_gestion(monkeypatch):
+    from tests.test_panel_admin import DATOS
+    datos = {**DATOS, "usuarios": [{**u, "id": n} for n, u in enumerate(DATOS["usuarios"], 1)]
+             + [{"id": 3, "usuario": "Keyla ", "creado_en": "2026-11-03T10:00:00+00:00"}]}
+    lector = lambda dias: datos  # noqa: E731
+    lector.clear = lambda: None  # como st.cache_data
+    monkeypatch.setattr(cache, "datos_admin", lector)
+    return datos
+
+
+def test_gestion_avisa_de_nombres_casi_iguales(datos_gestion):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_seccion="gestion"))
+    assert "«Keyla»" in app.warning[0].value and "«Keyla␣»" in app.warning[0].value
+    assert app.selectbox(key="admin_gestion_usuario").value == 1
+
+
+def test_gestion_elimina_solo_tras_confirmar(datos_gestion):
+    from modelo.bitacora_admin import BitacoraAdmin
+    from modelo.gestion_usuarios import GestionUsuarios
+    with patch.object(GestionUsuarios, "__init__", lambda self: None), \
+            patch.object(GestionUsuarios, "eliminar", return_value=(True, "Cuenta «Keyla␣» eliminada con todos sus datos.", "Keyla ")) as eliminar, \
+            patch.object(BitacoraAdmin, "registrar") as registrar:
+        app = pagina_admin(logged_in=True, es_admin=True, admin_seccion="gestion", admin_ip="1.2.3.4")
+        app.selectbox(key="admin_gestion_usuario").set_value(3)
+        app = sin_errores(app.run())
+        assert app.button(key="eliminar_3").disabled
+        app.checkbox(key="entiende_3").check()
+        app.text_input(key="confirmar_3").input("eliminar")
+        app = sin_errores(app.run())
+        assert not app.button(key="eliminar_3").disabled
+        app = sin_errores(app.button(key="eliminar_3").click().run())
+        eliminar.assert_called_once_with(3)
+        assert registrar.call_args.args[0] == "eliminar_usuario" and registrar.call_args.args[1]["usuario"] == "Keyla "
+    assert "eliminada" in app.success[0].value
+
+
+def test_gestion_restablece_y_muestra_la_temporal_una_vez(datos_gestion):
+    from modelo.bitacora_admin import BitacoraAdmin
+    from modelo.gestion_usuarios import GestionUsuarios
+    with patch.object(GestionUsuarios, "__init__", lambda self: None), \
+            patch.object(GestionUsuarios, "restablecer_password", return_value=(True, "ok", "Keyla", "TempClave234")), \
+            patch.object(BitacoraAdmin, "registrar") as registrar:
+        app = pagina_admin(logged_in=True, es_admin=True, admin_seccion="gestion")
+        app = sin_errores(app.button(key="restablecer_1").click().run())
+        registrar.assert_called_with("restablecer_password", {"usuario": "Keyla"}, None)
+        assert app.code[0].value == "TempClave234"
+        app.session_state["admin_seccion"] = "usuarios"
+        app = sin_errores(app.run())
+    assert "admin_temporal" not in app.session_state
+
+
+def test_cuenta_eliminada_cierra_la_sesion_del_usuario(datos, supabase_simulado):
+    supabase_simulado.table.return_value.update.return_value.eq.return_value.execute.return_value.data = []
+    app = sin_errores(app_con_sesion())
+    assert app.session_state["logged_in"] is False
+    assert "eliminada por el administrador" in app.warning[0].value

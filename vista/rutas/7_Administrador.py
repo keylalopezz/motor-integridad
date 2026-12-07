@@ -1,4 +1,4 @@
-"""Panel de administrador: actividad de cada usuario (solo lectura) y exportación a Excel y PDF."""
+"""Panel de administrador: actividad de cada usuario, exportación a Excel y PDF y gestión de cuentas."""
 
 import json
 import os
@@ -12,6 +12,7 @@ from modelo import exportar_admin
 from modelo.bitacora_admin import BitacoraAdmin, describir as describir_bitacora
 from modelo.alertas import generar_alertas, para_mostrar
 from modelo.dashboard_admin import dashboard_global
+from modelo.gestion_usuarios import DATOS_EN_CASCADA, GestionUsuarios, nombre_visible
 from modelo.registro_logs import registros_recientes
 from modelo.salud import resumen_salud
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
@@ -25,13 +26,14 @@ if not st.session_state.get("es_admin"):
 # Sección elegida en el menú lateral (la fija vista/app.py según el enlace pulsado)
 TITULOS = {"dashboard": "📊 Dashboard global", "usuarios": "👥 Usuarios", "ficha": "🔎 Ficha de usuario",
            "alertas": "🚨 Alertas de seguridad", "intentos": "🔐 Intentos fallidos",
-           "salud": "🩺 Salud de la plataforma", "bitacora": "📜 Bitácora del administrador"}
+           "salud": "🩺 Salud de la plataforma", "gestion": "⚙️ Gestionar usuarios",
+           "bitacora": "📜 Bitácora del administrador"}
 seccion = st.session_state.get("admin_seccion", "dashboard")
 if seccion not in TITULOS:
     seccion = "dashboard"
 
 st.title("🛡️ Panel de administración")
-st.caption("Actividad de los usuarios en modo solo lectura. Las contraseñas y tokens nunca se muestran; "
+st.caption("Actividad de los usuarios y gestión de cuentas. Las contraseñas y tokens nunca se muestran; "
            "hosts y usuarios de base de datos aparecen parcialmente. Horas en hora de Perú (UTC-5).")
 
 PERIODOS = {"Últimos 7 días": 7, "Últimos 30 días": 30, "Últimos 90 días": 90, "Último año": 365}
@@ -121,6 +123,9 @@ def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal
         st.bar_chart(df, x=x, y=y, color=ACENTO, horizontal=horizontal, height=260,
                      sort=f"-{y}" if ordenar else False)
 
+
+if seccion != "gestion":  # la contraseña temporal no se queda guardada al salir de la sección
+    st.session_state.pop("admin_temporal", None)
 
 st.divider()
 st.header(TITULOS[seccion])
@@ -241,7 +246,7 @@ elif seccion == "intentos":
     tabla(intentos, alto=400 if len(intentos) > 12 else "auto")
 
 elif seccion == "bitacora":
-    st.caption("Registro de lo que el administrador consultó y exportó (Ley 29733). Solo lectura: "
+    st.caption("Registro de lo que el administrador consultó, exportó y cambió (Ley 29733). Solo lectura: "
                "la aplicación no permite modificarlo ni borrarlo.")
     registros = bitacora.obtener(dias)
     if registros is None:
@@ -250,6 +255,83 @@ elif seccion == "bitacora":
         tabla([{"Fecha": fecha_local(r.get("creado_en")), "Administrador": r.get("administrador"),
                 "Acción": describir_bitacora(r), "IP": r.get("ip") or "—"} for r in registros],
               alto=400 if len(registros) > 12 else "auto")
+
+elif seccion == "gestion":
+    st.caption("Restablece contraseñas olvidadas o elimina cuentas (por ejemplo, duplicadas o a pedido de la persona). "
+               "Cada acción queda en la bitácora.")
+    if "admin_aviso_gestion" in st.session_state:
+        st.success(st.session_state.pop("admin_aviso_gestion"))
+
+    usuarios = datos.get("usuarios", [])
+    # Nombres que solo se diferencian en mayúsculas o espacios (cuentas creadas antes de que se impidiera)
+    grupos = {}
+    for u in usuarios:
+        grupos.setdefault((u.get("usuario") or "").strip().lower(), []).append(u)
+    parecidos = [g for g in grupos.values() if len(g) > 1]
+    if parecidos:
+        st.warning("⚠️ Cuentas con nombres casi iguales: " + " · ".join(
+            " y ".join(nombre_visible(u.get("usuario")) for u in g) for g in parecidos)
+            + ". El símbolo ␣ marca un espacio.")
+
+    if not usuarios:
+        st.info("Todavía no hay usuarios registrados.")
+    else:
+        por_id = {u["id"]: u for u in usuarios if u.get("id") is not None}
+        elegido = st.selectbox("Cuenta", list(por_id), key="admin_gestion_usuario",
+                               format_func=lambda i: f"{nombre_visible(por_id[i].get('usuario'))} · registrada el "
+                                                     f"{fecha_local(por_id[i].get('creado_en'), False)}")
+        cuenta = por_id[elegido]
+        nombre = cuenta.get("usuario")
+        fila = next((f for f in resumen if f["Usuario"] == nombre), {})
+        d1, d2, d3, d4 = st.columns(4)
+        d1.metric("Último acceso", fila.get("Último acceso", "—"))
+        d2.metric("Reglas", fila.get("Reglas", 0))
+        d3.metric("Escaneos en el periodo", fila.get("Escaneos", 0))
+        d4.metric("Motores conectados", fila.get("Motores conectados", "—") or "—")
+
+        temporal = st.session_state.get("admin_temporal")
+        if temporal and temporal[0] != elegido:  # se muestra solo junto a su cuenta, y una sola vez
+            st.session_state.pop("admin_temporal")
+        elif temporal:
+            st.warning(f"🔑 Contraseña temporal de {nombre_visible(nombre)}. Cópiala ahora: no se volverá a mostrar. "
+                       "Entrégala por un canal privado y pide a la persona que no la comparta.")
+            st.code(temporal[1], language=None)
+
+        g1, g2 = st.columns(2)
+        with g1:
+            with st.container(border=True):
+                st.markdown("##### 🔑 Restablecer contraseña")
+                st.caption("Genera una contraseña temporal aleatoria y reemplaza la actual. La anterior deja de funcionar.")
+                if st.button("Generar contraseña temporal", key=f"restablecer_{elegido}", width="stretch"):
+                    ok, msj, registrado, nueva = GestionUsuarios().restablecer_password(elegido)
+                    if ok:
+                        bitacora.registrar("restablecer_password", {"usuario": registrado}, IP_ADMIN)
+                        st.session_state["admin_temporal"] = (elegido, nueva)
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {msj}")
+        with g2:
+            with st.container(border=True):
+                st.markdown("##### 🗑️ Eliminar cuenta")
+                st.caption("Se borran también: " + ", ".join(DATOS_EN_CASCADA)
+                           + ". Los intentos de acceso se conservan como historial de seguridad. No se puede deshacer.")
+                entiende = st.checkbox(f"Entiendo que se borrará {nombre_visible(nombre)} con todos sus datos.",
+                                       key=f"entiende_{elegido}")
+                escrito = st.text_input("Escribe ELIMINAR para confirmar", key=f"confirmar_{elegido}")
+                listo = entiende and escrito.strip().upper() == "ELIMINAR"
+                if st.button("Eliminar cuenta definitivamente", key=f"eliminar_{elegido}", type="primary",
+                             width="stretch", disabled=not listo):
+                    ok, msj, registrado = GestionUsuarios().eliminar(elegido)
+                    if ok:
+                        bitacora.registrar("eliminar_usuario", {"usuario": registrado, "datos": {
+                            "reglas": fila.get("Reglas", 0), "anomalías": fila.get("Anomalías actuales", 0)}}, IP_ADMIN)
+                        cache.datos_admin.clear()
+                        st.session_state.pop("admin_exportes", None)
+                        st.session_state.pop("admin_temporal", None)
+                        st.session_state["admin_aviso_gestion"] = f"✅ {msj}"
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {msj}")
 
 elif seccion == "alertas":
     st.caption("Solo visibles para el administrador. 🔴 Crítica: bloqueos y ataques al acceso de administrador · "

@@ -130,6 +130,7 @@ comunidad = st.Page("rutas/4_Comunidad.py", title="Comunidad", icon="🌍")
 SECCIONES_ADMIN = [("dashboard", "Dashboard global", "📊"), ("usuarios", "Usuarios", "👥"),
                    ("ficha", "Ficha de usuario", "🔎"), ("alertas", "Alertas de seguridad", "🚨"),
                    ("intentos", "Intentos fallidos", "🔐"), ("salud", "Salud de la plataforma", "🩺"),
+                   ("gestion", "Gestionar usuarios", "⚙️"),
                    ("bitacora", "Bitácora del administrador", "📜")]
 paginas_admin = {f"admin-{clave}": st.Page("rutas/7_Administrador.py", title=titulo, icon=icono,
                                           url_path=f"admin-{clave}", default=(n == 0))
@@ -145,7 +146,7 @@ if st.session_state["logged_in"] and st.session_state.get("es_admin"):
     pg = st.navigation(list(paginas_admin.values()))
     st.session_state["admin_seccion"] = pg.url_path.removeprefix("admin-") or SECCIONES_ADMIN[0][0]
     st.sidebar.markdown("### 🛡️ Administración")
-    st.sidebar.caption(f"Solo lectura · la sesión expira tras {ADMIN_SESION_MINUTOS} min sin actividad")
+    st.sidebar.caption(f"Cada acción queda en la bitácora · la sesión expira tras {ADMIN_SESION_MINUTOS} min sin actividad")
     st.sidebar.markdown("---")
     if st.sidebar.button("Cerrar Sesión"):
         cerrar_sesion("logout")
@@ -162,7 +163,13 @@ elif st.session_state["logged_in"]:
     # Actividad para «Comunidad»: como máximo una escritura por minuto en Supabase
     usuario_actual = st.session_state.get('usuario')
     if usuario_actual and ahora - st.session_state.get("actividad_guardada", 0) > 60:
-        ControladorAuth().actualizar_actividad(usuario_actual, st.session_state.get("sesion_id"))
+        if ControladorAuth().actualizar_actividad(usuario_actual, st.session_state.get("sesion_id")) is False:
+            # El administrador eliminó la cuenta: se cierra la sesión sin registrar nada a su nombre
+            for clave in list(st.session_state.keys()):
+                del st.session_state[clave]
+            st.session_state["logged_in"] = False
+            st.session_state["aviso_sesion"] = "Tu cuenta ya no existe: fue eliminada por el administrador."
+            st.rerun()
         st.session_state["actividad_guardada"] = ahora
 
     pg = st.navigation([dashboard, conexiones, monitor, reglas, verificacion, reportes, comunidad])

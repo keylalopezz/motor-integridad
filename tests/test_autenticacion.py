@@ -118,3 +118,13 @@ def test_no_se_puede_registrar_el_nombre_del_administrador():
         ok, msj = auth.registrar_usuario(nombre, "secreto1", True)
         assert not ok and "no está disponible" in msj
     tabla.insert.assert_not_called()
+
+
+def test_actualizar_actividad_detecta_cuenta_eliminada():
+    auth, tabla = crear_auth()
+    tabla.update.return_value.eq.return_value.execute.return_value.data = []
+    assert auth.actualizar_actividad("Gordo") is False
+    tabla.update.return_value.eq.return_value.execute.return_value.data = [{"id": 1}]
+    assert auth.actualizar_actividad("Keyla") is True
+    tabla.update.return_value.eq.return_value.execute.side_effect = RuntimeError("caído")
+    assert auth.actualizar_actividad("Keyla") is None

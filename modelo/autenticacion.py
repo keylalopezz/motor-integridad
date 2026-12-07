@@ -88,14 +88,20 @@ class Autenticacion:
         log.warning("Intento de inicio de sesión fallido", extra={"usuario": usuario})
         return False, "Usuario o contraseña incorrectos.", None
 
-    def actualizar_actividad(self, usuario: str):
-        """Registra la fecha de la última actividad del usuario."""
-        if self.supabase:
-            try:
-                ahora = datetime.now(timezone.utc).isoformat()
-                self.supabase.table('usuarios_sistema').update({'ultimo_acceso': ahora}).eq('usuario', usuario).execute()
-            except Exception:
-                pass
+    def actualizar_actividad(self, usuario: str) -> Optional[bool]:
+        """Registra la fecha de la última actividad del usuario.
+
+        Devuelve ``False`` si la cuenta ya no existe (la eliminó el administrador) y ``None`` si no
+        se pudo comprobar (sin conexión): así una caída de Supabase no cierra la sesión de nadie.
+        """
+        if not self.supabase:
+            return None
+        try:
+            ahora = datetime.now(timezone.utc).isoformat()
+            res = self.supabase.table('usuarios_sistema').update({'ultimo_acceso': ahora}).eq('usuario', usuario).execute()
+            return bool(res.data)
+        except Exception:
+            return None
 
     def obtener_usuarios_activos(self, minutos: int = 5) -> list:
         """Devuelve los usuarios con actividad en los últimos ``minutos``."""
