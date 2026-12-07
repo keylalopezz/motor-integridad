@@ -434,6 +434,8 @@ classDiagram
         -timeout
         -token
         +verificar()
+        +buscar_issue_abierto(marca)
+        +publicar_reporte(usuario, titulo, cuerpo, hay_hallazgos, resumen)
         +crear_issue(titulo, cuerpo, etiquetas)
     }
     class LogAuditoria {
