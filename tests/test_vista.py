@@ -204,3 +204,10 @@ def test_app_admin_solo_ve_el_panel(datos_admin, supabase_simulado):
     app = sin_errores(app.run())
     assert app.title[0].value == "🛡️ Panel de administración"
     assert any("Solo lectura" in c.value for c in app.sidebar.caption)
+
+
+def test_panel_admin_dibuja_el_dashboard_global(datos_admin):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    metricas = {m.label: m.value for m in app.metric}
+    assert metricas["Anomalías detectadas"] == "3"
+    assert len(app.get("vega_lite_chart")) + len(app.get("arrow_vega_lite_chart")) >= 10

@@ -9,6 +9,7 @@ import streamlit as st
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from modelo import exportar_admin
+from modelo.dashboard_admin import dashboard_global
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
 from vista import cache
 
@@ -72,7 +73,68 @@ def exportaciones(clave: str, nombre: str, generar_excel, generar_pdf) -> None:
                        width="stretch", key=f"pdf_{clave}")
 
 
-tab_usuarios, tab_ficha, tab_seguridad = st.tabs(["👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos"])
+ACENTO = "#6366f1"  # color de acento de la aplicación: cada gráfico tiene una sola serie
+
+
+def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal: bool = False,
+            ordenar: bool = True) -> None:
+    """Gráfico de una serie con su título; vacío muestra un aviso en lugar de ejes sin datos."""
+    st.markdown(f"**{titulo}**")
+    if not filas or not any(f[y] for f in filas):
+        st.caption("Sin datos en el periodo.")
+        return
+    df = pd.DataFrame(filas)
+    if tipo == "linea":
+        st.line_chart(df, x=x, y=y, color=ACENTO, height=260)
+    else:
+        st.bar_chart(df, x=x, y=y, color=ACENTO, horizontal=horizontal, height=260,
+                     sort=f"-{y}" if ordenar else False)
+
+
+tab_dashboard, tab_usuarios, tab_ficha, tab_seguridad = st.tabs(
+    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos"])
+
+with tab_dashboard:
+    tablero = dashboard_global(datos)
+    columnas = st.columns(len(tablero["kpis"]))
+    for columna, (etiqueta, valor) in zip(columnas, tablero["kpis"].items()):
+        columna.metric(etiqueta, valor)
+
+    g1, g2 = st.columns(2)
+    with g1:
+        grafico("Usuarios activos por día", tablero["activos_por_dia"], "Fecha", "Usuarios activos", "linea")
+    with g2:
+        grafico("Sesiones por día", tablero["sesiones_por_dia"], "Fecha", "Sesiones", ordenar=False)
+    g1, g2 = st.columns(2)
+    with g1:
+        grafico("Cuentas nuevas por día", tablero["registros_por_dia"], "Fecha", "Cuentas nuevas", ordenar=False)
+    with g2:
+        grafico("Acciones más usadas", tablero["acciones"], "Acción", "Veces", horizontal=True)
+    g1, g2 = st.columns(2)
+    with g1:
+        grafico("Actividad por hora del día (hora de Perú)", tablero["por_hora"], "Hora", "Acciones", ordenar=False)
+    with g2:
+        grafico("Actividad por día de la semana", tablero["por_dia_semana"], "Día", "Acciones", ordenar=False)
+    g1, g2, g3 = st.columns(3)
+    with g1:
+        grafico("Navegadores", tablero["navegadores"], "Navegador", "Sesiones", horizontal=True)
+    with g2:
+        grafico("Sistemas operativos", tablero["sistemas"], "Sistema", "Sesiones", horizontal=True)
+    with g3:
+        grafico("Dispositivos", tablero["dispositivos"], "Dispositivo", "Sesiones", horizontal=True)
+    g1, g2, g3 = st.columns(3)
+    with g1:
+        grafico("Páginas más visitadas", tablero["paginas"], "Página", "Visitas", horizontal=True)
+    with g2:
+        grafico("Motores conectados", tablero["motores"], "Motor", "Usuarios", horizontal=True)
+    with g3:
+        grafico("Usuarios más activos", tablero["usuarios_mas_activos"], "Usuario", "Acciones", horizontal=True)
+
+    with st.expander("📋 Ver los datos de los gráficos en tablas"):
+        for clave, filas in tablero.items():
+            if clave != "kpis" and filas:
+                st.markdown(f"**{clave.replace('_', ' ').capitalize()}**")
+                tabla(filas)
 
 with tab_usuarios:
     f1, f2, f3 = st.columns([2, 1, 1])

@@ -359,3 +359,27 @@ def test_sesiones_se_abren_y_cierran():
         registro.cerrar("s1", "logout")
         cambios = supabase.table.return_value.update.call_args[0][0]
         assert cambios["motivo_cierre"] == "logout" and cambios["fin"]
+
+
+# --------------------------------------------------------------------------- dashboard global
+
+def test_dashboard_global_indicadores_y_series():
+    from modelo.dashboard_admin import dashboard_global
+    tablero = dashboard_global(DATOS, AHORA)
+    kpis = tablero["kpis"]
+    assert kpis["Usuarios activos"] == 1 and kpis["Usuarios nuevos"] == 0  # cuentas creadas hace más de 30 días
+    assert kpis["Escaneos"] == 1 and kpis["Anomalías detectadas"] == 3
+    assert kpis["Accesos correctos"] == "50 %"  # 1 de 2 intentos de usuarios (el de admin no cuenta)
+    assert kpis["Duración media de sesión"] == "52 min"
+    assert len(tablero["activos_por_dia"]) == 30 and tablero["activos_por_dia"][-1] == {"Fecha": "2026-12-07", "Usuarios activos": 1}
+    assert sum(f["Sesiones"] for f in tablero["sesiones_por_dia"]) == 2
+    assert tablero["por_hora"][9]["Acciones"] == 11  # eventos de 14:xx UTC = 09:xx en Perú, sin visitas a páginas
+    assert {"Navegador": "Chrome 131", "Sesiones": 1} in tablero["navegadores"]
+    assert tablero["paginas"][0]["Visitas"] == 1 and tablero["motores"] == [{"Motor": "mongodb", "Usuarios": 1}]
+    assert tablero["usuarios_mas_activos"] == [{"Usuario": "Keyla", "Acciones": 11}]
+
+
+def test_dashboard_global_sin_datos():
+    from modelo.dashboard_admin import dashboard_global
+    tablero = dashboard_global({"dias": 7, "generado_en": AHORA.isoformat()}, AHORA)
+    assert tablero["kpis"]["Accesos correctos"] == "—" and len(tablero["sesiones_por_dia"]) == 7
