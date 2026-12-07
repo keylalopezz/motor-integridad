@@ -49,6 +49,16 @@ def test_ip_real_detras_del_proxy_de_streamlit():
     assert ip_desde_cabeceras({}) is None
 
 
+def test_ip_ignora_los_proxys_internos_de_streamlit_cloud():
+    # Los proxys internos (10.x) van delante o detrás: se guarda la primera IP pública
+    assert ip_desde_cabeceras({"X-Forwarded-For": "10.13.179.5, 190.12.34.56"}) == "190.12.34.56"
+    assert ip_desde_cabeceras({"X-Forwarded-For": "10.13.179.5"}, "172.17.0.1") == "10.13.179.5"
+    assert ip_desde_cabeceras({}, "10.13.179.5") == "10.13.179.5"
+    assert ip_desde_cabeceras({"Forwarded": 'for=10.0.0.2, for="201.240.1.2:4711"'}) == "201.240.1.2"
+    assert ip_desde_cabeceras({"CF-Connecting-IP": "2800:200:e840::1"}, "10.0.0.1") == "2800:200:e840::1"
+    assert ip_desde_cabeceras({"X-Forwarded-For": "basura, unknown"}, "127.0.0.1") == "127.0.0.1"
+
+
 def test_datos_cliente_completos():
     datos = datos_cliente({"User-Agent": UA_CHROME_WIN, "X-Forwarded-For": "190.12.34.56",
                            "Accept-Language": "es-PE,es;q=0.9"}, zona_horaria="America/Lima")

@@ -15,11 +15,20 @@ from modelo.dashboard_admin import dashboard_global
 from modelo.registro_logs import registros_recientes
 from modelo.salud import resumen_salud
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
+from modelo.cliente_web import CABECERAS_IP, candidatas_ip, ip_desde_cabeceras
 from vista import cache
 
 if not st.session_state.get("es_admin"):
     st.error("🔒 Esta página es solo para el administrador.")
     st.stop()
+
+# Sección elegida en el menú lateral (la fija vista/app.py según el enlace pulsado)
+TITULOS = {"dashboard": "📊 Dashboard global", "usuarios": "👥 Usuarios", "ficha": "🔎 Ficha de usuario",
+           "alertas": "🚨 Alertas de seguridad", "intentos": "🔐 Intentos fallidos",
+           "salud": "🩺 Salud de la plataforma", "bitacora": "📜 Bitácora del administrador"}
+seccion = st.session_state.get("admin_seccion", "dashboard")
+if seccion not in TITULOS:
+    seccion = "dashboard"
 
 st.title("🛡️ Panel de administración")
 st.caption("Actividad de los usuarios en modo solo lectura. Las contraseñas y tokens nunca se muestran; "
@@ -27,7 +36,10 @@ st.caption("Actividad de los usuarios en modo solo lectura. Las contraseñas y t
 
 PERIODOS = {"Últimos 7 días": 7, "Últimos 30 días": 30, "Últimos 90 días": 90, "Último año": 365}
 c1, c2 = st.columns([3, 1])
-periodo = c1.selectbox("Periodo de actividad", list(PERIODOS), index=1)
+# El periodo se recuerda al cambiar de sección en el menú
+guardado = st.session_state.get("admin_periodo", "Últimos 30 días")
+periodo = c1.selectbox("Periodo de actividad", list(PERIODOS), index=list(PERIODOS).index(guardado))
+st.session_state["admin_periodo"] = periodo
 dias = PERIODOS[periodo]
 c2.write("")
 if c2.button("🔄 Actualizar datos", width="stretch"):
@@ -44,7 +56,7 @@ intentos = intentos_fallidos(datos)
 alertas = generar_alertas(datos)
 criticas = sum(1 for a in alertas if a["_nivel"] == "critica")
 if criticas:
-    st.error(f"🚨 Hay {criticas} alerta(s) de seguridad crítica(s) en el periodo. Revisa la pestaña «Alertas de seguridad».")
+    st.error(f"🚨 Hay {criticas} alerta(s) de seguridad crítica(s) en el periodo. Revísalas en «Alertas de seguridad» del menú lateral.")
 
 m1, m2, m3, m4, m5, m6 = st.columns(6)
 m1.metric("Usuarios registrados", len(resumen))
@@ -110,11 +122,10 @@ def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal
                      sort=f"-{y}" if ordenar else False)
 
 
-tab_dashboard, tab_usuarios, tab_ficha, tab_alertas, tab_seguridad, tab_salud, tab_bitacora = st.tabs(
-    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🚨 Alertas de seguridad", "🔐 Intentos fallidos",
-     "🩺 Salud de la plataforma", "📜 Bitácora del administrador"])
+st.divider()
+st.header(TITULOS[seccion])
 
-with tab_dashboard:
+if seccion == "dashboard":
     tablero = dashboard_global(datos)
     columnas = st.columns(len(tablero["kpis"]))
     for columna, (etiqueta, valor) in zip(columnas, tablero["kpis"].items()):
@@ -156,7 +167,7 @@ with tab_dashboard:
                 st.markdown(f"**{clave.replace('_', ' ').capitalize()}**")
                 tabla(filas)
 
-with tab_usuarios:
+elif seccion == "usuarios":
     f1, f2, f3 = st.columns([2, 1, 1])
     buscar = f1.text_input("Buscar usuario, IP, navegador o motor", key="admin_buscar")
     estado = f2.selectbox("Estado", ["Todos", "En línea", "Desconectados"], key="admin_estado")
@@ -177,7 +188,7 @@ with tab_usuarios:
                   lambda: exportar_admin.excel_resumen(datos, resumen, intentos),
                   lambda: exportar_admin.pdf_resumen(datos, resumen, intentos), {"dias": dias})
 
-with tab_ficha:
+elif seccion == "ficha":
     nombres = [f["Usuario"] for f in resumen]
     if not nombres:
         st.info("Todavía no hay usuarios registrados.")
@@ -225,11 +236,11 @@ with tab_ficha:
                       lambda: exportar_admin.excel_ficha(ficha, dias),
                       lambda: exportar_admin.pdf_ficha(ficha, dias), {"usuario": usuario, "dias": dias})
 
-with tab_seguridad:
+elif seccion == "intentos":
     st.caption("Intentos de acceso fallidos de usuarios y del administrador en el periodo (más recientes primero).")
     tabla(intentos, alto=400 if len(intentos) > 12 else "auto")
 
-with tab_bitacora:
+elif seccion == "bitacora":
     st.caption("Registro de lo que el administrador consultó y exportó (Ley 29733). Solo lectura: "
                "la aplicación no permite modificarlo ni borrarlo.")
     registros = bitacora.obtener(dias)
@@ -240,7 +251,7 @@ with tab_bitacora:
                 "Acción": describir_bitacora(r), "IP": r.get("ip") or "—"} for r in registros],
               alto=400 if len(registros) > 12 else "auto")
 
-with tab_alertas:
+elif seccion == "alertas":
     st.caption("Solo visibles para el administrador. 🔴 Crítica: bloqueos y ataques al acceso de administrador · "
                "🟠 Alta: fuerza bruta o acceso tras varios fallos · 🟡 Media: usuarios inexistentes o cambio rápido de IP.")
     if not alertas:
@@ -252,7 +263,7 @@ with tab_alertas:
         filas = para_mostrar(alertas, None if nivel == "Todas" else nivel)
         tabla(filas, alto=400 if len(filas) > 12 else "auto")
 
-with tab_salud:
+elif seccion == "salud":
     st.caption("Calculado con lo ya registrado (escaneos, pruebas de conexión y diagnósticos): no se conecta a las "
                "bases de datos de los usuarios.")
     salud = resumen_salud(datos, registros_recientes(limite=1000))
@@ -275,3 +286,17 @@ with tab_salud:
     st.caption("Últimos registros de este servidor desde su último reinicio (Streamlit Cloud reinicia la app al "
                "desplegar o tras un tiempo sin uso). Las URI con credenciales aparecen enmascaradas.")
     tabla(salud["errores_log"], alto=400 if len(salud["errores_log"]) > 12 else "auto")
+
+    with st.expander("🌐 Diagnóstico de IP (tu conexión actual)"):
+        st.caption("Sirve para comprobar que la IP que se guarda es la del visitante y no la de un proxy interno "
+                   "de Streamlit Cloud (10.x, 172.16.x, 192.168.x). Solo muestra tu propia conexión.")
+        try:
+            cabeceras = dict(st.context.headers or {})
+            directa = st.context.ip_address
+        except Exception:
+            cabeceras, directa = {}, None
+        presentes = {k.lower(): v for k, v in cabeceras.items()}
+        tabla([{"Origen": nombre, "Valor": presentes[nombre]} for nombre in CABECERAS_IP if nombre in presentes]
+              + [{"Origen": "conexión directa", "Valor": directa or "—"}])
+        st.markdown(f"**IP que se guarda:** `{ip_desde_cabeceras(cabeceras, directa) or '—'}` "
+                    f"· candidatas: {', '.join(candidatas_ip(cabeceras, directa)) or '—'}")

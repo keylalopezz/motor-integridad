@@ -160,7 +160,7 @@ def test_panel_admin_bloquea_a_usuarios_normales(datos_admin):
 
 
 def test_panel_admin_muestra_usuarios_y_ficha(datos_admin):
-    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_seccion="ficha"))
     metricas = {m.label: m.value for m in app.metric}
     assert metricas["Usuarios registrados"] == "2"
     assert metricas["Intentos fallidos"] == "2"
@@ -169,7 +169,7 @@ def test_panel_admin_muestra_usuarios_y_ficha(datos_admin):
 
 
 def test_panel_admin_filtra_y_prepara_exportaciones(datos_admin):
-    app = pagina_admin(logged_in=True, es_admin=True)
+    app = pagina_admin(logged_in=True, es_admin=True, admin_seccion="usuarios")
     app.text_input(key="admin_buscar").input("adrian")
     app = sin_errores(app.run())
     assert any("1 de 2 usuarios" in c.value for c in app.caption)
@@ -204,6 +204,17 @@ def test_app_admin_solo_ve_el_panel(datos_admin, supabase_simulado):
     app = sin_errores(app.run())
     assert app.title[0].value == "🛡️ Panel de administración"
     assert any("Solo lectura" in c.value for c in app.sidebar.caption)
+    assert app.session_state["admin_seccion"] == "dashboard"
+    assert app.header[0].value == "📊 Dashboard global"
+
+
+@pytest.mark.parametrize("seccion, titulo", [("usuarios", "👥 Usuarios"), ("alertas", "🚨 Alertas de seguridad"),
+                                             ("intentos", "🔐 Intentos fallidos"), ("salud", "🩺 Salud de la plataforma"),
+                                             ("bitacora", "📜 Bitácora del administrador")])
+def test_panel_admin_muestra_solo_la_seccion_elegida(datos_admin, seccion, titulo):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_seccion=seccion))
+    assert [h.value for h in app.header] == [titulo]
+    assert not any(c.label == "Usuarios activos por día" for c in app.metric)
 
 
 def test_panel_admin_dibuja_el_dashboard_global(datos_admin):
@@ -218,13 +229,15 @@ def test_panel_admin_registra_fichas_y_exportaciones_en_la_bitacora(datos_admin)
     with patch.object(BitacoraAdmin, "registrar") as registrar, \
             patch.object(BitacoraAdmin, "obtener", return_value=[{"accion": "ver_ficha", "detalle": {"usuario": "Keyla", "dias": 30},
                                                                    "ip": "1.2.3.4", "creado_en": "2026-12-07T14:00:00+00:00"}]):
-        app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_ip="1.2.3.4"))
+        app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_ip="1.2.3.4", admin_seccion="ficha"))
         registrar.assert_called_once_with("ver_ficha", {"usuario": "Keyla", "dias": 30}, "1.2.3.4")
         app = sin_errores(app.run())  # recargar la página no repite el registro
         assert registrar.call_count == 1
         botones = [b for b in app.button if b.label == "📦 Preparar Excel y PDF"]
         app = sin_errores(botones[-1].click().run())  # exportar la ficha
         registrar.assert_called_with("preparar_exportacion", {"usuario": "Keyla", "dias": 30}, "1.2.3.4")
+        app.session_state["admin_seccion"] = "bitacora"
+        app = sin_errores(app.run())
     assert any("Consultó la ficha de «Keyla»" in str(df.value.values.tolist()) for df in app.dataframe)
 
 
@@ -236,9 +249,10 @@ def test_panel_admin_muestra_alertas_de_seguridad(datos_admin):
 
 
 def test_panel_admin_muestra_la_salud_de_la_plataforma(datos_admin):
-    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_seccion="salud"))
     assert any("Validación pre-escritura" in m.value for m in app.markdown)
     assert "Errores en el log" in {m.label for m in app.metric}
+    assert any("IP que se guarda" in m.value for m in app.markdown)
 
 
 def test_registro_requiere_la_casilla_de_privacidad():
