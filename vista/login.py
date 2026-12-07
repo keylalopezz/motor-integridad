@@ -68,10 +68,12 @@ with col2:
             pass_admin = st.text_input("Contraseña de administrador", type="password", key="admin_password")
             if st.button("Entrar al panel de administración", width="stretch"):
                 if user_admin and pass_admin:
-                    exito, msj = controlador.login_admin(user_admin, pass_admin, cliente_actual())
+                    cliente = cliente_actual()
+                    exito, msj = controlador.login_admin(user_admin, pass_admin, cliente)
                     if exito:
                         st.session_state["logged_in"] = True
                         st.session_state["es_admin"] = True
+                        st.session_state["admin_ip"] = cliente.get("ip")
                         st.session_state["usuario"] = None
                         st.session_state["inicio_sesion"] = time.time()
                         st.session_state["ultima_interaccion"] = time.time()

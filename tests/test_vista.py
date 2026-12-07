@@ -211,3 +211,18 @@ def test_panel_admin_dibuja_el_dashboard_global(datos_admin):
     metricas = {m.label: m.value for m in app.metric}
     assert metricas["Anomalías detectadas"] == "3"
     assert len(app.get("vega_lite_chart")) + len(app.get("arrow_vega_lite_chart")) >= 10
+
+
+def test_panel_admin_registra_fichas_y_exportaciones_en_la_bitacora(datos_admin):
+    from modelo.bitacora_admin import BitacoraAdmin
+    with patch.object(BitacoraAdmin, "registrar") as registrar, \
+            patch.object(BitacoraAdmin, "obtener", return_value=[{"accion": "ver_ficha", "detalle": {"usuario": "Keyla", "dias": 30},
+                                                                   "ip": "1.2.3.4", "creado_en": "2026-12-07T14:00:00+00:00"}]):
+        app = sin_errores(pagina_admin(logged_in=True, es_admin=True, admin_ip="1.2.3.4"))
+        registrar.assert_called_once_with("ver_ficha", {"usuario": "Keyla", "dias": 30}, "1.2.3.4")
+        app = sin_errores(app.run())  # recargar la página no repite el registro
+        assert registrar.call_count == 1
+        botones = [b for b in app.button if b.label == "📦 Preparar Excel y PDF"]
+        app = sin_errores(botones[-1].click().run())  # exportar la ficha
+        registrar.assert_called_with("preparar_exportacion", {"usuario": "Keyla", "dias": 30}, "1.2.3.4")
+    assert any("Consultó la ficha de «Keyla»" in str(df.value.values.tolist()) for df in app.dataframe)

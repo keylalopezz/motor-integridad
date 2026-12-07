@@ -1,4 +1,5 @@
 -- Eliminar tablas antiguas (IMPORTANTE: Esto borrará los datos existentes para aplicar el nuevo esquema SaaS)
+drop table if exists bitacora_admin cascade;
 drop table if exists intentos_login cascade;
 drop table if exists sesiones_usuario cascade;
 drop table if exists eventos_uso cascade;
@@ -106,3 +107,15 @@ create table if not exists intentos_login (
 alter table intentos_login enable row level security;
 create index if not exists idx_intentos_login on intentos_login (usuario, creado_en);
 create index if not exists idx_eventos_uso_usuario on eventos_uso (usuario, creado_en);
+
+-- Bitácora del administrador. Gestionado también con Liquibase (005).
+create table if not exists bitacora_admin (
+  id bigint generated always as identity primary key,
+  administrador text not null,
+  accion text not null,
+  detalle jsonb default '{}'::jsonb,
+  ip text,
+  creado_en timestamptz default now()
+);
+alter table bitacora_admin enable row level security;
+create index if not exists idx_bitacora_admin_fecha on bitacora_admin (creado_en);

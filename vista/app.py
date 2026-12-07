@@ -29,9 +29,13 @@ def cerrar_sesion(motivo: str) -> None:
     usuario = st.session_state.get("usuario")
     inicio = st.session_state.get("inicio_sesion", time.time())
     es_admin = st.session_state.get("es_admin", False)
+    duracion = round((time.time() - inicio) / 60, 1)
     if usuario and not es_admin:
-        ControladorAuth().cerrar_sesion(usuario, motivo, round((time.time() - inicio) / 60, 1),
-                                        sesion_id=st.session_state.get("sesion_id"))
+        ControladorAuth().cerrar_sesion(usuario, motivo, duracion, sesion_id=st.session_state.get("sesion_id"))
+    elif es_admin:
+        from modelo.bitacora_admin import BitacoraAdmin
+        BitacoraAdmin().registrar("cierre_sesion" if motivo == "logout" else motivo, {"duracion_min": duracion},
+                                  ip=st.session_state.get("admin_ip"))
     for clave in list(st.session_state.keys()):
         del st.session_state[clave]
     st.session_state["logged_in"] = False

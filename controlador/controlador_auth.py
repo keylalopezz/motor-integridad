@@ -7,6 +7,7 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modelo.autenticacion import Autenticacion
 from modelo.administrador import verificar_admin
+from modelo.bitacora_admin import BitacoraAdmin
 from modelo.metricas_uso import MetricasUso
 from modelo.sesiones import RegistroSesiones
 from modelo.registro_logs import obtener_logger
@@ -42,6 +43,10 @@ class ControladorAuth:
         exito, mensaje = verificar_admin(usuario, password)
         if exito or "incorrectas" in mensaje:
             self.sesiones.registrar_intento(usuario, exito, cliente, es_admin=True)
+        if exito:
+            cliente = cliente or {}
+            BitacoraAdmin().registrar("inicio_sesion", {k: cliente.get(k) for k in ("navegador", "sistema", "dispositivo")},
+                                      ip=cliente.get("ip"))
         return exito, mensaje
 
     def iniciar_sesion(self, usuario: str, cliente: Optional[Dict] = None) -> Optional[str]:

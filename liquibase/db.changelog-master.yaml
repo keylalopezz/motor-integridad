@@ -14,3 +14,6 @@ databaseChangeLog:
   - include:
       file: changelog/004-actividad-usuarios.sql
       relativeToChangelogFile: true
+  - include:
+      file: changelog/005-bitacora-admin.sql
+      relativeToChangelogFile: true

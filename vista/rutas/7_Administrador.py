@@ -9,6 +9,7 @@ import streamlit as st
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from modelo import exportar_admin
+from modelo.bitacora_admin import BitacoraAdmin, describir as describir_bitacora
 from modelo.dashboard_admin import dashboard_global
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
 from vista import cache
@@ -56,21 +57,31 @@ def tabla(filas, alto="auto"):
     st.dataframe(df, width="stretch", hide_index=True, height=alto)
 
 
-def exportaciones(clave: str, nombre: str, generar_excel, generar_pdf) -> None:
-    """Genera los archivos solo cuando se piden (el PDF puede tardar) y ofrece su descarga."""
+bitacora = BitacoraAdmin()
+IP_ADMIN = st.session_state.get("admin_ip")
+
+
+def exportaciones(clave: str, nombre: str, generar_excel, generar_pdf, detalle: dict) -> None:
+    """Genera los archivos solo cuando se piden (el PDF puede tardar) y ofrece su descarga.
+
+    Generar y descargar quedan en la bitácora del administrador con ``detalle`` (qué y de quién).
+    """
     preparados = st.session_state.setdefault("admin_exportes", {})
     if clave not in preparados:
         if st.button("📦 Preparar Excel y PDF", key=f"preparar_{clave}"):
             with st.spinner("Generando los archivos..."):
                 preparados[clave] = (generar_excel(), generar_pdf())
+            bitacora.registrar("preparar_exportacion", detalle, IP_ADMIN)
             st.rerun()
         return
     excel, pdf = preparados[clave]
     b1, b2 = st.columns(2)
-    b1.download_button("📊 Descargar Excel", data=excel, file_name=f"{nombre}.xlsx", mime=exportar_admin.MIME_XLSX,
-                       width="stretch", key=f"xlsx_{clave}")
-    b2.download_button("📄 Descargar PDF", data=pdf, file_name=f"{nombre}.pdf", mime=exportar_admin.MIME_PDF,
-                       width="stretch", key=f"pdf_{clave}")
+    if b1.download_button("📊 Descargar Excel", data=excel, file_name=f"{nombre}.xlsx", mime=exportar_admin.MIME_XLSX,
+                          width="stretch", key=f"xlsx_{clave}"):
+        bitacora.registrar("descargar", {**detalle, "formato": "Excel"}, IP_ADMIN)
+    if b2.download_button("📄 Descargar PDF", data=pdf, file_name=f"{nombre}.pdf", mime=exportar_admin.MIME_PDF,
+                          width="stretch", key=f"pdf_{clave}"):
+        bitacora.registrar("descargar", {**detalle, "formato": "PDF"}, IP_ADMIN)
 
 
 ACENTO = "#6366f1"  # color de acento de la aplicación: cada gráfico tiene una sola serie
@@ -91,8 +102,8 @@ def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal
                      sort=f"-{y}" if ordenar else False)
 
 
-tab_dashboard, tab_usuarios, tab_ficha, tab_seguridad = st.tabs(
-    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos"])
+tab_dashboard, tab_usuarios, tab_ficha, tab_seguridad, tab_bitacora = st.tabs(
+    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos", "📜 Bitácora del administrador"])
 
 with tab_dashboard:
     tablero = dashboard_global(datos)
@@ -155,7 +166,7 @@ with tab_usuarios:
     st.markdown("#### Exportar resumen general")
     exportaciones(f"resumen_{dias}_{datos.get('generado_en')}", f"resumen_usuarios_{dias}d",
                   lambda: exportar_admin.excel_resumen(datos, resumen, intentos),
-                  lambda: exportar_admin.pdf_resumen(datos, resumen, intentos))
+                  lambda: exportar_admin.pdf_resumen(datos, resumen, intentos), {"dias": dias})
 
 with tab_ficha:
     nombres = [f["Usuario"] for f in resumen]
@@ -164,6 +175,10 @@ with tab_ficha:
     else:
         usuario = st.selectbox("Usuario", nombres, key="admin_usuario_ficha")
         ficha = ficha_usuario(datos, usuario)
+        # Cada ficha consultada queda en la bitácora (una vez por usuario y periodo seleccionados)
+        if st.session_state.get("admin_ficha_registrada") != (usuario, dias):
+            st.session_state["admin_ficha_registrada"] = (usuario, dias)
+            bitacora.registrar("ver_ficha", {"usuario": usuario, "dias": dias}, IP_ADMIN)
         perfil = ficha["perfil"]
 
         p1, p2, p3, p4 = st.columns(4)
@@ -199,8 +214,19 @@ with tab_ficha:
         st.markdown(f"#### Exportar la ficha de {usuario}")
         exportaciones(f"ficha_{usuario}_{dias}_{datos.get('generado_en')}", f"ficha_{usuario}_{dias}d",
                       lambda: exportar_admin.excel_ficha(ficha, dias),
-                      lambda: exportar_admin.pdf_ficha(ficha, dias))
+                      lambda: exportar_admin.pdf_ficha(ficha, dias), {"usuario": usuario, "dias": dias})
 
 with tab_seguridad:
     st.caption("Intentos de acceso fallidos de usuarios y del administrador en el periodo (más recientes primero).")
     tabla(intentos, alto=400 if len(intentos) > 12 else "auto")
+
+with tab_bitacora:
+    st.caption("Registro de lo que el administrador consultó y exportó (Ley 29733). Solo lectura: "
+               "la aplicación no permite modificarlo ni borrarlo.")
+    registros = bitacora.obtener(dias)
+    if registros is None:
+        st.info("La bitácora se activa al aplicar la migración 005 de Liquibase.")
+    else:
+        tabla([{"Fecha": fecha_local(r.get("creado_en")), "Administrador": r.get("administrador"),
+                "Acción": describir_bitacora(r), "IP": r.get("ip") or "—"} for r in registros],
+              alto=400 if len(registros) > 12 else "auto")

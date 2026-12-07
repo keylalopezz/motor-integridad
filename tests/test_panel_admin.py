@@ -383,3 +383,41 @@ def test_dashboard_global_sin_datos():
     from modelo.dashboard_admin import dashboard_global
     tablero = dashboard_global({"dias": 7, "generado_en": AHORA.isoformat()}, AHORA)
     assert tablero["kpis"]["Accesos correctos"] == "—" and len(tablero["sesiones_por_dia"]) == 7
+
+
+# --------------------------------------------------------------------------- bitácora del administrador
+
+def test_bitacora_registra_y_describe():
+    from modelo import bitacora_admin as mod
+    supabase = MagicMock()
+    with patch.object(mod, "SupabaseClient") as sc:
+        sc.return_value.get_client.return_value = supabase
+        mod.BitacoraAdmin("admin").registrar("ver_ficha", {"usuario": "Keyla", "dias": 30}, ip="1.2.3.4")
+    assert supabase.table.return_value.insert.call_args[0][0] == {
+        "administrador": "admin", "accion": "ver_ficha", "detalle": {"usuario": "Keyla", "dias": 30}, "ip": "1.2.3.4"}
+    assert mod.describir({"accion": "ver_ficha", "detalle": {"usuario": "Keyla", "dias": 30}}) == \
+        "Consultó la ficha de «Keyla» (30 días)"
+    assert mod.describir({"accion": "descargar", "detalle": {"dias": 7, "formato": "PDF"}}) == \
+        "Descargó el resumen general en PDF (7 días)"
+    assert mod.describir({"accion": "cierre_sesion", "detalle": {"duracion_min": 4.5}}) == "Cierre de sesión tras 4.5 min"
+
+
+def test_bitacora_sin_tabla_no_interrumpe():
+    from modelo import bitacora_admin as mod
+    supabase = MagicMock()
+    supabase.table.side_effect = RuntimeError("relation bitacora_admin does not exist")
+    with patch.object(mod, "SupabaseClient") as sc:
+        sc.return_value.get_client.return_value = supabase
+        bitacora = mod.BitacoraAdmin("admin")
+        bitacora.registrar("inicio_sesion")
+        assert bitacora.obtener() is None
+
+
+def test_login_admin_correcto_queda_en_la_bitacora():
+    from controlador import controlador_auth as mod
+    with patch.object(mod, "Autenticacion"), patch.object(mod, "RegistroSesiones"), \
+            patch.object(mod, "verificar_admin", return_value=(True, "ok")), patch.object(mod, "BitacoraAdmin") as bitacora:
+        mod.ControladorAuth().login_admin("admin", "x", {"ip": "1.2.3.4", "navegador": "Chrome 131"})
+    accion, detalle = bitacora.return_value.registrar.call_args[0]
+    assert accion == "inicio_sesion" and detalle["navegador"] == "Chrome 131"
+    assert bitacora.return_value.registrar.call_args[1] == {"ip": "1.2.3.4"}
