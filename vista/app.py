@@ -7,6 +7,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modelo.supabase_client import SupabaseClient
 from controlador.controlador_auth import ControladorAuth
 from modelo.supabase_client import obtener_config
+from modelo.metricas_uso import MetricasUso
 
 st.set_page_config(page_title="Motor de Integridad Multibase de Datos No SQL", page_icon="🛡️", layout="wide")
 
@@ -19,19 +20,31 @@ if "logged_in" not in st.session_state:
 
 # Sesión: expira tras SESION_MINUTOS sin actividad (30 por defecto)
 SESION_MINUTOS = int(obtener_config("SESION_MINUTOS", "30") or 30)
+# La sesión del administrador expira antes: da acceso a la actividad de todos los usuarios
+ADMIN_SESION_MINUTOS = int(obtener_config("ADMIN_SESION_MINUTOS", "15") or 15)
 
 
 def cerrar_sesion(motivo: str) -> None:
     """Cierra la sesión, registrando el evento (``logout`` o ``sesion_expirada``) con su duración."""
     usuario = st.session_state.get("usuario")
     inicio = st.session_state.get("inicio_sesion", time.time())
-    if usuario:
-        ControladorAuth().cerrar_sesion(usuario, motivo, round((time.time() - inicio) / 60, 1))
+    es_admin = st.session_state.get("es_admin", False)
+    if usuario and not es_admin:
+        ControladorAuth().cerrar_sesion(usuario, motivo, round((time.time() - inicio) / 60, 1),
+                                        sesion_id=st.session_state.get("sesion_id"))
     for clave in list(st.session_state.keys()):
         del st.session_state[clave]
     st.session_state["logged_in"] = False
     if motivo == "sesion_expirada":
-        st.session_state["aviso_sesion"] = f"⏱️ Tu sesión expiró tras {SESION_MINUTOS} minutos sin actividad. Vuelve a iniciar sesión."
+        minutos = ADMIN_SESION_MINUTOS if es_admin else SESION_MINUTOS
+        st.session_state["aviso_sesion"] = f"⏱️ Tu sesión expiró tras {minutos} minutos sin actividad. Vuelve a iniciar sesión."
+
+
+def registrar_pagina(usuario: str, titulo: str) -> None:
+    """Guarda la visita cuando el usuario cambia de página (el tiempo en cada una se calcula en el panel)."""
+    if st.session_state.get("pagina_actual") != titulo:
+        st.session_state["pagina_actual"] = titulo
+        MetricasUso(usuario).registrar("pagina", {"pagina": titulo})
 
 # CSS Premium (Glassmorphism, Google Fonts, Animaciones)
 st.markdown("""
@@ -109,8 +122,23 @@ verificacion = st.Page("rutas/2_Verificacion.py", title="Ejecución", icon="🚀
 dashboard = st.Page("rutas/3_Dashboard.py", title="Dashboard", icon="📊")
 reportes = st.Page("rutas/6_Reportes.py", title="Reportes", icon="📄")
 comunidad = st.Page("rutas/4_Comunidad.py", title="Comunidad", icon="🌍")
+panel_admin = st.Page("rutas/7_Administrador.py", title="Panel de administración", icon="🛡️")
 
-if st.session_state["logged_in"]:
+if st.session_state["logged_in"] and st.session_state.get("es_admin"):
+    ahora = time.time()
+    if ahora - st.session_state.get("ultima_interaccion", ahora) > ADMIN_SESION_MINUTOS * 60:
+        cerrar_sesion("sesion_expirada")
+        st.rerun()
+    st.session_state["ultima_interaccion"] = ahora
+    st.session_state.setdefault("inicio_sesion", ahora)
+    pg = st.navigation([panel_admin])
+    st.sidebar.markdown("### 🛡️ Administración")
+    st.sidebar.caption(f"Solo lectura · la sesión expira tras {ADMIN_SESION_MINUTOS} min sin actividad")
+    st.sidebar.markdown("---")
+    if st.sidebar.button("Cerrar Sesión"):
+        cerrar_sesion("logout")
+        st.rerun()
+elif st.session_state["logged_in"]:
     ahora = time.time()
     ultima = st.session_state.get("ultima_interaccion", ahora)
     if ahora - ultima > SESION_MINUTOS * 60:
@@ -122,10 +150,12 @@ if st.session_state["logged_in"]:
     # Actividad para «Comunidad»: como máximo una escritura por minuto en Supabase
     usuario_actual = st.session_state.get('usuario')
     if usuario_actual and ahora - st.session_state.get("actividad_guardada", 0) > 60:
-        ControladorAuth().actualizar_actividad(usuario_actual)
+        ControladorAuth().actualizar_actividad(usuario_actual, st.session_state.get("sesion_id"))
         st.session_state["actividad_guardada"] = ahora
 
     pg = st.navigation([dashboard, conexiones, monitor, reglas, verificacion, reportes, comunidad])
+    if usuario_actual:
+        registrar_pagina(usuario_actual, pg.title)
     
     st.sidebar.markdown(f"### 🛡️ Motor de Integridad Multibase de Datos No SQL")
     st.sidebar.markdown(f"**Workspace:** `{st.session_state.get('usuario')}`")

@@ -123,7 +123,7 @@ def test_escanear_con_cuenta_usa_el_controlador(capsys, monkeypatch):
         verif.return_value.ejecutar_verificacion_batch.return_value = ([violacion], [])
         codigo, out, _ = correr(capsys, "escanear", "--usuario", "ana")
     assert codigo == cli.OK and "U9" in out and "usuarios" in out
-    auth.return_value.login.assert_called_once_with("ana", "secreto")
+    auth.return_value.login.assert_called_once_with("ana", "secreto", origen="cli")
     verif.assert_called_once_with("Ana", origen="cli")
 
 

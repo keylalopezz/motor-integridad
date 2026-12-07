@@ -113,7 +113,7 @@ def iniciar_sesion(args) -> str:
         password = getpass.getpass(f"Contraseña de {usuario}: ")
 
     from controlador.controlador_auth import ControladorAuth
-    exito, mensaje, registrado = ControladorAuth().login(usuario, password)
+    exito, mensaje, registrado = ControladorAuth().login(usuario, password, origen="cli")
     if not exito:
         raise ErrorCLI(mensaje, ERROR_CONEXION if "conectar" in mensaje.lower() else ERROR_USO)
     return registrado

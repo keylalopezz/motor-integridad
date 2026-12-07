@@ -5,6 +5,8 @@ import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from controlador.controlador_auth import ControladorAuth
+from modelo.administrador import admin_configurado
+from vista.cliente import cliente_actual
 
 st.markdown("<h1 style='text-align: center; color: #f8fafc; font-size: 3rem;'>🛡️ Motor de Integridad Multibase de Datos No SQL</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: #94a3b8; font-size: 1.2rem; margin-bottom: 2rem;'>Tu motor de integridad cloud-native</p>", unsafe_allow_html=True)
@@ -16,7 +18,7 @@ if "aviso_sesion" in st.session_state:
 
 col1, col2, col3 = st.columns([1, 2, 1])
 with col2:
-    tab1, tab2 = st.tabs(["🔐 Iniciar Sesión", "✨ Crear Cuenta"])
+    tab1, tab2, tab3 = st.tabs(["🔐 Iniciar Sesión", "✨ Crear Cuenta", "🛡️ Administrador"])
 
     with tab1:
         st.markdown("### Accede a tu Workspace")
@@ -26,10 +28,12 @@ with col2:
         
         if submit_login:
             if user_login and pass_login:
-                exito, msj, usuario_registrado = controlador.login(user_login, pass_login)
+                cliente = cliente_actual()
+                exito, msj, usuario_registrado = controlador.login(user_login, pass_login, cliente)
                 if exito:
                     st.session_state["logged_in"] = True
                     st.session_state["usuario"] = usuario_registrado
+                    st.session_state["sesion_id"] = controlador.iniciar_sesion(usuario_registrado, cliente)
                     st.session_state["inicio_sesion"] = time.time()
                     st.session_state["ultima_interaccion"] = time.time()
                     st.rerun()
@@ -53,3 +57,26 @@ with col2:
                     st.error(f"❌ {msj}")
             else:
                 st.warning("Completa ambos campos.")
+
+    with tab3:
+        st.markdown("### Acceso de administración")
+        st.caption("Solo para el administrador de la plataforma. Los intentos quedan registrados.")
+        if not admin_configurado():
+            st.info("El acceso de administrador no está configurado en este despliegue.")
+        else:
+            user_admin = st.text_input("Usuario administrador", key="admin_usuario")
+            pass_admin = st.text_input("Contraseña de administrador", type="password", key="admin_password")
+            if st.button("Entrar al panel de administración", width="stretch"):
+                if user_admin and pass_admin:
+                    exito, msj = controlador.login_admin(user_admin, pass_admin, cliente_actual())
+                    if exito:
+                        st.session_state["logged_in"] = True
+                        st.session_state["es_admin"] = True
+                        st.session_state["usuario"] = None
+                        st.session_state["inicio_sesion"] = time.time()
+                        st.session_state["ultima_interaccion"] = time.time()
+                        st.rerun()
+                    else:
+                        st.error(f"❌ {msj}")
+                else:
+                    st.warning("Completa ambos campos.")
