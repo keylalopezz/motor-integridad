@@ -49,11 +49,12 @@ def test_demo_genera_el_excel(capsys, tmp_path):
 def test_demo_publica_el_issue_con_la_configuracion_de_github(capsys):
     with patch("modelo.integraciones.github_issues.configuracion_github", return_value={"GITHUB_TOKEN": "t", "GITHUB_REPO": "a/b"}), \
             patch("modelo.integraciones.github_issues.IntegracionGitHub") as ig:
-        ig.return_value.crear_issue.return_value = {"numero": 3, "url": "https://github.com/a/b/issues/3"}
+        ig.return_value.publicar_reporte.return_value = {"numero": 3, "url": "https://github.com/a/b/issues/3", "accion": "creado"}
         codigo, out, _ = correr(capsys, "demo", "--github-issue")
     assert codigo == cli.OK and "Issue #3 creado" in out
     ig.assert_called_once_with("t", "a/b")
-    titulo, cuerpo = ig.return_value.crear_issue.call_args[0]
+    usuario, titulo, cuerpo, hay_hallazgos, resumen = ig.return_value.publicar_reporte.call_args[0]
+    assert usuario == "demo" and hay_hallazgos and resumen == "7 anomalía(s)"
     assert "7 anomalía(s)" in titulo and "PA3" in cuerpo
 
 

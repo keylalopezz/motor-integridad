@@ -56,15 +56,15 @@ def sin_errores(app: AppTest) -> AppTest:
 def test_reportes_ofrece_pdf_excel_y_github(datos):
     app = sin_errores(pagina("6_Reportes.py"))
     assert "Se detectaron 2 anomalía(s)" in app.warning[0].value
-    assert any("Crear Issue en org/repo" in b.label for b in app.button)
+    assert any("Publicar en Issue de org/repo" in b.label for b in app.button)
     assert len(app.expander) == 2
 
 
 def test_reportes_crea_el_issue(datos):
     app = pagina("6_Reportes.py")
     with patch("modelo.integraciones.github_issues.publicar_anomalias") as publicar:
-        publicar.return_value = {"numero": 5, "url": "https://github.com/org/repo/issues/5"}
-        boton = next(b for b in app.button if "Crear Issue" in b.label)
+        publicar.return_value = {"numero": 5, "url": "https://github.com/org/repo/issues/5", "accion": "creado"}
+        boton = next(b for b in app.button if "Publicar en Issue" in b.label)
         app = sin_errores(boton.click().run())
     publicar.assert_called_once()
     assert "Issue #5 creado" in app.success[0].value

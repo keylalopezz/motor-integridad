@@ -162,7 +162,7 @@ def informar(violaciones: List[Dict], errores: List[str], args, usuario: Optiona
         _metrica(usuario, "reporte_excel", {"anomalias": len(violaciones)})
 
     if args.github_issue:
-        from modelo.integraciones.github_issues import ErrorGitHub, configuracion_github, publicar_anomalias
+        from modelo.integraciones.github_issues import ErrorGitHub, configuracion_github, mensaje_issue, publicar_anomalias
         config = configuracion_github(usuario)
         if args.repo:
             token = (config or {}).get("GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -172,7 +172,7 @@ def informar(violaciones: List[Dict], errores: List[str], args, usuario: Optiona
                                        reglas=reglas, config=config)
         except ErrorGitHub as e:
             raise ErrorCLI(f"GitHub: {e}", ERROR_CONEXION)
-        print(f"🐙 Issue #{issue['numero']} creado: {issue['url']}", file=sys.stderr if args.json else sys.stdout)
+        print(f"🐙 {mensaje_issue(issue)}", file=sys.stderr if args.json else sys.stdout)
         _metrica(usuario, "issue_github", {"anomalias": len(violaciones), "issue": issue["numero"]})
 
     return INVALIDO if args.estricto and (violaciones or errores) else OK

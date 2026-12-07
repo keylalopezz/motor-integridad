@@ -5,7 +5,7 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from modelo.descripcion_anomalias import describir
 from modelo.integraciones.excel import MIME_XLSX, generar_excel
-from modelo.integraciones.github_issues import ErrorGitHub, publicar_anomalias
+from modelo.integraciones.github_issues import ErrorGitHub, mensaje_issue, publicar_anomalias
 from modelo.metricas_uso import MetricasUso
 from vista import cache
 
@@ -64,13 +64,14 @@ else:
                           file_name="reporte_anomalias.xlsx", mime=MIME_XLSX, width="stretch"):
         MetricasUso(usuario).registrar("reporte_excel", {"anomalias": len(violaciones)})
     if repo_github:
-        if b3.button(f"🐙 Crear Issue en {repo_github}", width="stretch"):
+        if b3.button(f"🐙 Publicar en Issue de {repo_github}", width="stretch",
+                     help="Crea tu Issue de anomalías o actualiza el que ya está abierto."):
             try:
                 with st.spinner("Publicando las anomalías en GitHub..."):
                     issue = publicar_anomalias(violaciones, usuario=usuario, origen="Aplicación web")
                 MetricasUso(usuario).registrar("issue_github", {"anomalias": len(violaciones), "issue": issue["numero"]})
                 cache.invalidar()
-                st.session_state["reporte_aviso"] = f"✅ Issue #{issue['numero']} creado en GitHub: {issue['url']}"
+                st.session_state["reporte_aviso"] = f"✅ {mensaje_issue(issue)}"
                 st.rerun()
             except ErrorGitHub as e:
                 st.error(f"❌ {e}")

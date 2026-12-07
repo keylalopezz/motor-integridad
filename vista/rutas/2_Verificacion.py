@@ -5,7 +5,7 @@ import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from controlador.controlador_verificacion import ControladorVerificacion
-from modelo.integraciones.github_issues import ErrorGitHub, publicar_anomalias
+from modelo.integraciones.github_issues import ErrorGitHub, mensaje_issue, publicar_anomalias
 from modelo.metricas_uso import MetricasUso
 from vista import cache
 
@@ -65,7 +65,7 @@ with col2:
                         try:
                             issue = publicar_anomalias(violaciones, errores, usuario=usuario, origen="Aplicación web · escaneo")
                             MetricasUso(usuario).registrar("issue_github", {"anomalias": len(violaciones), "issue": issue["numero"]})
-                            st.success(f"🐙 Issue #{issue['numero']} creado: {issue['url']}")
+                            st.success(f"🐙 {mensaje_issue(issue)}")
                         except ErrorGitHub as e:
                             st.error(f"❌ GitHub: {e}")
                 except Exception as e:

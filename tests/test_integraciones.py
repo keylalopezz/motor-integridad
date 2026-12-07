@@ -149,3 +149,64 @@ def test_publicar_sin_configuracion_explica_que_hacer(monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     with pytest.raises(gh.ErrorGitHub, match="no está configurado"):
         gh.publicar_anomalias(VIOLACIONES)
+
+
+# ---------------------------------------------------------------- un Issue por usuario
+
+class GitHubFalso:
+    """Simula la API: guarda las llamadas y responde con los Issues abiertos dados."""
+
+    def __init__(self, abiertos=()):
+        self.abiertos, self.llamadas = list(abiertos), []
+
+    def __call__(self, metodo, ruta, cuerpo=None):
+        self.llamadas.append((metodo, ruta, cuerpo))
+        if metodo == "GET":
+            return self.abiertos
+        return {"number": 11, "html_url": "https://github.com/a/b/issues/11"}
+
+
+def integracion(abiertos=()):
+    falso = GitHubFalso(abiertos)
+    cliente = gh.IntegracionGitHub("tok", "a/b")
+    cliente._peticion = falso
+    return cliente, falso
+
+
+def test_primer_escaneo_con_anomalias_crea_el_issue_marcado():
+    cliente, falso = integracion()
+    r = cliente.publicar_reporte("Keyla", "T", "C", True, "3 anomalía(s)")
+    assert r["accion"] == "creado" and r["numero"] == 11
+    assert falso.llamadas[-1][2]["body"].endswith(gh.marca_usuario("keyla"))
+
+
+def test_sin_anomalias_y_sin_issue_no_crea_nada():
+    cliente, falso = integracion()
+    assert cliente.publicar_reporte("Keyla", "T", "C", False)["accion"] == "sin_anomalias"
+    assert [m for m, _, _ in falso.llamadas] == ["GET"]
+
+
+def test_nuevo_escaneo_actualiza_el_issue_abierto_del_mismo_usuario():
+    otro = {"number": 4, "body": "x " + gh.marca_usuario("demo")}
+    pr = {"number": 5, "pull_request": {}, "body": gh.marca_usuario("keyla")}
+    suyo = {"number": 9, "html_url": "u9", "body": "- **Anomalías:** 7\n" + gh.marca_usuario("Keyla")}
+    cliente, falso = integracion([otro, pr, suyo])
+    r = cliente.publicar_reporte("KEYLA", "T2", "C2", True, "5 anomalía(s)")
+    assert r == {"numero": 9, "url": "u9", "accion": "actualizado"}
+    metodos = [(m, ruta) for m, ruta, _ in falso.llamadas]
+    assert metodos[1] == ("PATCH", "/repos/a/b/issues/9") and metodos[2] == ("POST", "/repos/a/b/issues/9/comments")
+    assert "5 anomalía(s) (antes 7)" in falso.llamadas[2][2]["body"]
+
+
+def test_escaneo_limpio_cierra_el_issue():
+    suyo = {"number": 9, "html_url": "u9", "body": "- **Anomalías:** 2\n" + gh.marca_usuario("keyla")}
+    cliente, falso = integracion([suyo])
+    assert cliente.publicar_reporte("keyla", "T", "C", False)["accion"] == "cerrado"
+    assert "sin anomalías (antes 2)" in falso.llamadas[1][2]["body"]
+    assert falso.llamadas[2][2]["state"] == "closed"
+
+
+def test_mensajes_para_la_persona():
+    assert gh.mensaje_issue({"numero": 3, "url": "u", "accion": "actualizado"}).startswith("Issue #3 actualizado")
+    assert "no hacía falta" in gh.mensaje_issue({"accion": "sin_anomalias"})
+    assert gh.anomalias_en("- **Anomalías:** 12") == 12 and gh.anomalias_en("nada") is None

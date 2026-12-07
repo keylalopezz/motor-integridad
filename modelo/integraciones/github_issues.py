@@ -1,5 +1,9 @@
 """Integración con GitHub: publica las anomalías de un escaneo como un Issue del repositorio.
 
+Cada usuario tiene **un solo Issue abierto** (marcado con un comentario oculto en el cuerpo): los
+escaneos siguientes lo actualizan y dejan un comentario con el cambio, y cuando un escaneo ya no
+encuentra anomalías el Issue se cierra solo. Así los escaneos programados no acumulan Issues.
+
 Usa la API REST de GitHub (``POST /repos/{owner}/{repo}/issues``) con un token:
 
 - en GitHub Actions, el ``GITHUB_TOKEN`` automático del flujo (variables ``GITHUB_TOKEN`` y
@@ -82,6 +86,43 @@ class IntegracionGitHub:
         return {"nombre": datos.get("full_name", self.repo), "url": datos.get("html_url", ""),
                 "issues": bool(datos.get("has_issues", True))}
 
+    def buscar_issue_abierto(self, marca: str) -> Optional[Dict[str, Any]]:
+        """Issue abierto del repositorio cuyo cuerpo contiene ``marca`` (no cuenta los pull requests)."""
+        for issue in self._peticion("GET", f"/repos/{self.repo}/issues?state=open&per_page=100") or []:
+            if "pull_request" not in issue and marca in (issue.get("body") or ""):
+                return issue
+        return None
+
+    def publicar_reporte(self, usuario: str, titulo: str, cuerpo: str, hay_hallazgos: bool,
+                         resumen: str = "") -> Dict[str, Any]:
+        """Crea, actualiza o cierra el Issue del usuario según el resultado del escaneo.
+
+        Devuelve ``numero``, ``url`` y ``accion``: ``creado``, ``actualizado``, ``cerrado`` o
+        ``sin_anomalias`` (no había Issue abierto ni nada que reportar).
+        """
+        marca = marca_usuario(usuario)
+        cuerpo = f"{cuerpo}\n\n{marca}"
+        abierto = self.buscar_issue_abierto(marca)
+        if not abierto:
+            if not hay_hallazgos:
+                return {"numero": None, "url": "", "accion": "sin_anomalias"}
+            return {**self.crear_issue(titulo, cuerpo), "accion": "creado"}
+        numero, url = abierto.get("number"), abierto.get("html_url", "")
+        antes = anomalias_en(abierto.get("body") or "")
+        cambio = f" (antes {antes})" if antes is not None else ""
+        if hay_hallazgos:
+            self._peticion("PATCH", f"/repos/{self.repo}/issues/{numero}", {"title": titulo, "body": cuerpo})
+            self._peticion("POST", f"/repos/{self.repo}/issues/{numero}/comments",
+                           {"body": f"🔁 Nuevo escaneo: {resumen}{cambio}. El cuerpo del Issue muestra el detalle actualizado."})
+            accion = "actualizado"
+        else:
+            self._peticion("POST", f"/repos/{self.repo}/issues/{numero}/comments",
+                           {"body": f"✅ Nuevo escaneo sin anomalías{cambio}. Se cierra el Issue."})
+            self._peticion("PATCH", f"/repos/{self.repo}/issues/{numero}", {"state": "closed", "state_reason": "completed"})
+            accion = "cerrado"
+        log.info("Issue #%s %s en %s", numero, accion, self.repo)
+        return {"numero": numero, "url": url, "accion": accion}
+
     def crear_issue(self, titulo: str, cuerpo: str, etiquetas: Optional[List[str]] = None) -> Dict[str, Any]:
         """Crea el Issue y devuelve su ``numero`` y ``url``."""
         issue = {"title": titulo, "body": cuerpo, "labels": etiquetas or ETIQUETAS}
@@ -95,6 +136,28 @@ class IntegracionGitHub:
             datos = self._peticion("POST", f"/repos/{self.repo}/issues", issue)
         log.info("Issue #%s creado en %s", datos.get("number"), self.repo)
         return {"numero": datos.get("number"), "url": datos.get("html_url", "")}
+
+
+def marca_usuario(usuario: str) -> str:
+    """Comentario oculto que identifica el Issue de anomalías de un usuario."""
+    return f"<!-- motor-integridad:usuario={(usuario or 'N/D').strip().lower()} -->"
+
+
+def anomalias_en(cuerpo: str) -> Optional[int]:
+    """Número de anomalías que informaba un Issue anterior (línea «Anomalías» del resumen)."""
+    m = re.search(r"\*\*Anomalías:\*\* (\d+)", cuerpo or "")
+    return int(m.group(1)) if m else None
+
+
+def mensaje_issue(issue: Dict[str, Any]) -> str:
+    """Frase para la persona según lo que se hizo con el Issue."""
+    numero, url = issue.get("numero"), issue.get("url", "")
+    return {
+        "creado": f"Issue #{numero} creado: {url}",
+        "actualizado": f"Issue #{numero} actualizado con el nuevo escaneo: {url}",
+        "cerrado": f"Issue #{numero} cerrado: ya no hay anomalías ({url})",
+        "sin_anomalias": "Sin anomalías: no hacía falta crear un Issue.",
+    }.get(issue.get("accion"), f"Issue #{numero}: {url}")
 
 
 def _celda(texto: Any) -> str:
@@ -133,7 +196,7 @@ def construir_issue(violaciones: List[Dict], errores: Optional[List[str]] = None
                            "El detalle completo está en el reporte Excel del Motor de Integridad."]
     if errores:
         lineas += ["", "### Reglas no evaluadas", ""] + [f"- {_celda(e)}" for e in errores]
-    lineas += ["", "---", "_Cierra este Issue cuando las anomalías estén corregidas y un nuevo escaneo lo confirme._"]
+    lineas += ["", "---", "_Este Issue se actualiza en cada escaneo y se cierra solo cuando un escaneo ya no encuentra anomalías._"]
     return titulo, "\n".join(lineas)
 
 
@@ -153,9 +216,11 @@ def configuracion_github(usuario: Optional[str] = None) -> Optional[Dict[str, st
 def publicar_anomalias(violaciones: List[Dict], errores: Optional[List[str]] = None, usuario: str = "",
                        origen: str = "Motor de Integridad", reglas: Optional[Dict[str, Dict]] = None,
                        config: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Crea el Issue con las anomalías usando ``config`` o la configuración disponible para ``usuario``."""
+    """Publica el escaneo en el Issue del usuario (lo crea, actualiza o cierra) con ``config`` o la de ``usuario``."""
     config = config or configuracion_github(usuario)
     if not config:
         raise ErrorGitHub("GitHub no está configurado: guarda el token y el repositorio en «Bases de Datos → GitHub».")
     titulo, cuerpo = construir_issue(violaciones, errores, usuario, origen, reglas)
-    return IntegracionGitHub(config["GITHUB_TOKEN"], config["GITHUB_REPO"]).crear_issue(titulo, cuerpo)
+    resumen = f"{len(violaciones)} anomalía(s)" + (f" y {len(errores)} regla(s) sin evaluar" if errores else "")
+    return IntegracionGitHub(config["GITHUB_TOKEN"], config["GITHUB_REPO"]).publicar_reporte(
+        usuario, titulo, cuerpo, bool(violaciones or errores), resumen)
