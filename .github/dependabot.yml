@@ -1,0 +1,38 @@
+# Dependabot: revisa cada semana las dependencias y propone actualizaciones con un pull request.
+# - pip: librerías de requirements.txt, requirements-docs.txt y pyproject.toml. Como están declaradas
+#   con ">=", solo se proponen cambios cuando una versión nueva queda fuera del rango o corrige
+#   una vulnerabilidad (las alertas de seguridad llegan aparte, en Security → Dependabot).
+# - github-actions: versiones de las acciones usadas en .github/workflows.
+# Las actualizaciones se agrupan en un solo pull request por ecosistema para no llenar el repositorio.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "America/Lima"
+    versioning-strategy: "increase-if-necessary"
+    open-pull-requests-limit: 5
+    groups:
+      dependencias-python:
+        patterns: ["*"]
+    labels: ["dependencias"]
+    commit-message:
+      prefix: "Dependencias"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "America/Lima"
+    open-pull-requests-limit: 5
+    groups:
+      acciones-github:
+        patterns: ["*"]
+    labels: ["dependencias"]
+    commit-message:
+      prefix: "Acciones"

@@ -32,7 +32,7 @@ ejecutar() {  # ejecutar <titulo> <url> <usuario> <clave>
   echo
   echo "- Fecha: $(date -u '+%Y-%m-%d %H:%M UTC')"
   echo "- Commit: \`${GITHUB_SHA:-local}\`"
-  echo "- Changelog: \`liquibase/db.changelog-master.yaml\` (001 esquema inicial, 002 seguridad RLS, 003 eventos de uso)"
+  echo "- Changelog: \`liquibase/db.changelog-master.yaml\` (001 esquema inicial, 002 seguridad RLS, 003 eventos de uso, 004 actividad de usuarios, 005 bitácora del administrador, 006 bloqueo por intentos, 007 privacidad)"
   echo
 } > "$R"
 

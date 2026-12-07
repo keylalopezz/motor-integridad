@@ -1,6 +1,9 @@
 # Configura los objetos de la base de datos con Liquibase y genera el reporte de ejecuciones.
 # 1) Siempre: aplica el changelog sobre un PostgreSQL temporal (prueba de la migración).
 # 2) Si existen los secretos LIQUIBASE_URL, LIQUIBASE_USERNAME y LIQUIBASE_PASSWORD: aplica en Supabase.
+#    Usar el "Session pooler" de Supabase (IPv4; la conexión directa es solo IPv6 y los runners no llegan):
+#    LIQUIBASE_URL = jdbc:postgresql://aws-0-REGION.pooler.supabase.com:5432/postgres?sslmode=require
+#    LIQUIBASE_USERNAME = postgres.REFERENCIA_DEL_PROYECTO
 name: Base de datos (Liquibase)
 
 on:
