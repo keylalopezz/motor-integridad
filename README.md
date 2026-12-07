@@ -143,6 +143,56 @@ Eventos de utilización del producto (dashboard de uso)
 | `detalle` | jsonb |  | default '{}'::jsonb | Datos adicionales del evento |
 | `creado_en` | timestamptz |  | default now() | Fecha y hora de creación |
 
+#### `sesiones_usuario`
+
+
+
+| Columna | Tipo | Llave | Restricciones | Descripción |
+|---|---|---|---|---|
+| `id` | uuid | PK | default gen_random_uuid() | Identificador único |
+| `usuario` | text | FK → usuarios_sistema.usuario | on delete cascade | Nombre del usuario propietario |
+| `origen` | text |  | not null default 'web' |  |
+| `ip` | text |  |  |  |
+| `navegador` | text |  |  |  |
+| `sistema` | text |  |  |  |
+| `dispositivo` | text |  |  |  |
+| `idioma` | text |  |  |  |
+| `zona_horaria` | text |  |  |  |
+| `user_agent` | text |  |  |  |
+| `inicio` | timestamptz |  | default now() |  |
+| `ultima_actividad` | timestamptz |  | default now() |  |
+| `fin` | timestamptz |  |  |  |
+| `motivo_cierre` | text |  |  |  |
+
+#### `intentos_login`
+
+
+
+| Columna | Tipo | Llave | Restricciones | Descripción |
+|---|---|---|---|---|
+| `id` | bigint | PK | generated always as identity | Identificador único |
+| `usuario` | text |  | not null | Nombre del usuario propietario |
+| `exito` | boolean |  | not null |  |
+| `es_admin` | boolean |  | not null default false |  |
+| `origen` | text |  | not null default 'web' |  |
+| `ip` | text |  |  |  |
+| `navegador` | text |  |  |  |
+| `sistema` | text |  |  |  |
+| `creado_en` | timestamptz |  | default now() | Fecha y hora de creación |
+
+#### `bitacora_admin`
+
+
+
+| Columna | Tipo | Llave | Restricciones | Descripción |
+|---|---|---|---|---|
+| `id` | bigint | PK | generated always as identity | Identificador único |
+| `administrador` | text |  | not null |  |
+| `accion` | text |  | not null | login, registro, conexion, regla, validacion o escaneo |
+| `detalle` | jsonb |  | default '{}'::jsonb | Datos adicionales del evento |
+| `ip` | text |  |  |  |
+| `creado_en` | timestamptz |  | default now() | Fecha y hora de creación |
+
 **Motores NoSQL validados (caso de estudio)**
 
 | Motor | Colección / clave | Campos | Descripción |
@@ -198,11 +248,47 @@ erDiagram
         jsonb detalle
         timestamptz creado_en
     }
+    sesiones_usuario {
+        uuid id PK
+        text usuario FK
+        text origen
+        text ip
+        text navegador
+        text sistema
+        text dispositivo
+        text idioma
+        text zona_horaria
+        text user_agent
+        timestamptz inicio
+        timestamptz ultima_actividad
+        timestamptz fin
+        text motivo_cierre
+    }
+    intentos_login {
+        bigint id PK
+        text usuario
+        boolean exito
+        boolean es_admin
+        text origen
+        text ip
+        text navegador
+        text sistema
+        timestamptz creado_en
+    }
+    bitacora_admin {
+        bigint id PK
+        text administrador
+        text accion
+        jsonb detalle
+        text ip
+        timestamptz creado_en
+    }
     usuarios_sistema ||--o{ reglas : "usuario"
     usuarios_sistema ||--o{ auditoria_violaciones : "usuario"
     reglas ||--o{ auditoria_violaciones : "regla_id"
     usuarios_sistema ||--o{ conexiones_motores : "usuario"
     usuarios_sistema ||--o{ eventos_uso : "usuario"
+    usuarios_sistema ||--o{ sesiones_usuario : "usuario"
     mongodb_usuarios ||--o{ mongodb_pedidos : "usuario_id"
     mongodb_pedidos ||--o{ cassandra_pagos : "pedido_id"
     mongodb_usuarios ||--|| redis_usuarios : "consistencia"
@@ -214,10 +300,13 @@ erDiagram
 classDiagram
     class ControladorAuth {
         -auth
-        +registrar(usuario, password)
-        +login(usuario, password)
-        +cerrar_sesion(usuario, motivo, duracion_min)
-        +actualizar_actividad(usuario)
+        -sesiones
+        +registrar(usuario, password, acepta_privacidad)
+        +login(usuario, password, cliente, origen)
+        +login_admin(usuario, password, cliente)
+        +iniciar_sesion(usuario, cliente)
+        +cerrar_sesion(usuario, motivo, duracion_min, sesion_id)
+        +actualizar_actividad(usuario, sesion_id)
         +obtener_usuarios_activos(minutos)
     }
     class ControladorReglas {
@@ -225,7 +314,7 @@ classDiagram
         -motor
         +crear_regla(regla)
         +obtener_reglas(filtros)
-        +eliminar_regla(regla_id)
+        +eliminar_regla(regla_id, regla)
     }
     class ControladorReporte {
         -auditoria
@@ -304,10 +393,23 @@ classDiagram
     }
     class Autenticacion {
         -supabase
-        +registrar_usuario(usuario, password)
+        +registrar_usuario(usuario, password, acepta_privacidad)
         +verificar_login(usuario, password)
         +actualizar_actividad(usuario)
         +obtener_usuarios_activos(minutos)
+    }
+    class BitacoraAdmin {
+        -administrador
+        -supabase
+        +registrar(accion, detalle, ip)
+        +obtener(dias, limite)
+    }
+    class _PDF {
+        -pdf
+        +seccion(titulo)
+        +tabla(filas, columnas, limite)
+        +pares(datos)
+        +bytes()
     }
     class GestorConexiones {
         -supabase
@@ -351,9 +453,22 @@ classDiagram
         +actualizar_regla(regla_id, datos)
         +eliminar_regla(regla_id)
     }
+    class PanelAdmin {
+        -avisos
+        -supabase
+        +cargar(dias)
+    }
     class BuferMemoria {
         -registros
         +emit(record)
+    }
+    class RegistroSesiones {
+        -supabase
+        +iniciar(usuario, cliente, origen)
+        +marcar_actividad(sesion_id)
+        +cerrar(sesion_id, motivo)
+        +registrar_intento(usuario, exito, cliente, es_admin, origen, bloqueado)
+        +intentos_recientes(usuario, minutos, es_admin)
     }
     class SupabaseClient {
         +get_client()
@@ -370,6 +485,8 @@ classDiagram
         -duracion_ms
         -errores
         -motor_reglas
+        -por_motor
+        -registros_revisados
         -usuario
         +ejecutar_verificacion()
     }
@@ -379,9 +496,11 @@ classDiagram
     Adaptador <|-- MongoAdapter
     Adaptador <|-- RedisAdapter
     Autenticacion --> SupabaseClient
+    BitacoraAdmin --> SupabaseClient
     CassandraAdapter --> Cluster
     CassandraAdapter --> PlainTextAuthProvider
     ControladorAuth --> Autenticacion
+    ControladorAuth --> RegistroSesiones
     ControladorReglas --> MetricasUso
     ControladorReglas --> MotorReglas
     ControladorReporte --> LogAuditoria
@@ -395,9 +514,12 @@ classDiagram
     MetricasUso --> SupabaseClient
     MongoAdapter --> MongoClient
     MotorReglas --> SupabaseClient
+    PanelAdmin --> SupabaseClient
+    RegistroSesiones --> SupabaseClient
     Validador --> MotorReglas
     VerificadorBatch --> LogAuditoria
     VerificadorBatch --> MotorReglas
+    _PDF --> FPDF
 ```
 
 ### Diagrama de componentes
@@ -406,13 +528,14 @@ classDiagram
 flowchart LR
     subgraph Vista["vista (Streamlit)"]
         APP[app.py / login.py]
-        P0[Comunidad]
-        P1[Conexiones]
-        P2[Dashboard]
-        P3[Monitor]
-        P4[Reglas]
-        P5[Reportes]
-        P6[Verificacion]
+        P0[Administrador]
+        P1[Comunidad]
+        P2[Conexiones]
+        P3[Dashboard]
+        P4[Monitor]
+        P5[Reglas]
+        P6[Reportes]
+        P7[Verificacion]
     end
     subgraph Controlador["controlador"]
         CA[ControladorAuth]
