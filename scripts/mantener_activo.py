@@ -30,8 +30,8 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
-from typing import Callable, List, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import Callable, List, Optional, Tuple
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
@@ -40,6 +40,8 @@ APP_URL = os.environ.get("APP_URL", "https://motor-integridad.streamlit.app")
 BOTON_DESPERTAR = "get this app back up"
 ETIQUETA_ISSUE = "servicio-caido"
 TITULO_ISSUE = "⚠️ Servicio caído (Mantener activos los servicios)"
+RECORDATORIO_HORAS = 24
+_MARCA = "<!-- ultimo-aviso:"
 
 Fila = Tuple[str, str, str, float]  # servicio, estado, detalle, milisegundos
 
@@ -191,28 +193,54 @@ def _github(metodo: str, ruta: str, datos=None):
         return json.loads(respuesta.read() or b"null")
 
 
-def avisar_en_issue(fallos: List[str], reporte: str) -> str:
-    """Abre o actualiza una sola Issue mientras haya servicios caídos y la cierra al recuperarse.
+def _ultimo_aviso(cuerpo: str) -> Optional[datetime]:
+    """Fecha del último correo enviado, guardada como comentario oculto en el cuerpo de la Issue."""
+    if _MARCA not in (cuerpo or ""):
+        return None
+    texto = cuerpo.split(_MARCA, 1)[1].split("-->", 1)[0].strip()
+    try:
+        return datetime.fromisoformat(texto)
+    except ValueError:
+        return None
 
-    Editar el cuerpo no envía correos; solo llegan avisos al abrirse y al cerrarse la Issue.
+
+def avisar_en_issue(fallos: List[str], reporte: str, ahora: Optional[datetime] = None) -> str:
+    """Avisa por correo de los servicios caídos con una sola Issue que menciona al dueño del repositorio.
+
+    - Al caer un servicio: se abre la Issue (correo por la mención).
+    - Mientras siga caído: se actualiza el cuerpo en cada revisión (editar no envía correos) y, como
+      mucho una vez cada ``RECORDATORIO_HORAS``, se comenta un recordatorio (un correo al día).
+    - Al recuperarse: se comenta y se cierra (último correo).
     """
+    ahora = ahora or datetime.now(timezone.utc)
+    dueno = os.environ.get("GITHUB_REPOSITORY_OWNER") or os.environ["GITHUB_REPOSITORY"].split("/")[0]
     abiertas = _github("GET", f"/issues?state=open&labels={ETIQUETA_ISSUE}&per_page=10") or []
     abierta = abiertas[0] if abiertas else None
     ejecucion = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ['GITHUB_REPOSITORY']}"
                  f"/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}")
+    caidos = ", ".join(fallos)
+
+    def cuerpo(ultimo_aviso: datetime) -> str:
+        return (f"@{dueno} servicios que no responden: **{caidos}**.\n\n"
+                "Reactívalos desde el panel del proveedor (Astra DB: botón **Resume**). Esta Issue se actualiza "
+                "en cada revisión (cada 4 horas), te recuerda por correo una vez al día mientras siga el problema "
+                "y se cierra sola cuando todo vuelve a responder.\n\n"
+                f"Última revisión: {ejecucion}\n\n{reporte}\n{_MARCA} {ultimo_aviso.isoformat()} -->")
+
     if fallos:
-        cuerpo = (f"Servicios que no responden: **{', '.join(fallos)}**.\n\n"
-                  "Reactívalos desde el panel del proveedor (Astra DB: botón **Resume**). Esta Issue se actualiza "
-                  "en cada revisión (cada 4 horas) y se cierra sola cuando todo vuelve a responder.\n\n"
-                  f"Última revisión: {ejecucion}\n\n{reporte}")
-        if abierta:
-            _github("PATCH", f"/issues/{abierta['number']}", {"body": cuerpo})
-            return f"Issue #{abierta['number']} actualizada"
-        nueva = _github("POST", "/issues", {"title": TITULO_ISSUE, "body": cuerpo, "labels": [ETIQUETA_ISSUE]})
-        return f"Issue #{nueva['number']} abierta"
+        if not abierta:
+            nueva = _github("POST", "/issues", {"title": TITULO_ISSUE, "body": cuerpo(ahora), "labels": [ETIQUETA_ISSUE]})
+            return f"Issue #{nueva['number']} abierta (aviso por correo a @{dueno})"
+        ultimo = _ultimo_aviso(abierta.get("body", "")) or ahora
+        if ahora - ultimo >= timedelta(hours=RECORDATORIO_HORAS):
+            _github("POST", f"/issues/{abierta['number']}/comments",
+                    {"body": f"@{dueno} recordatorio: siguen sin responder **{caidos}** ({ejecucion})."})
+            ultimo = ahora
+        _github("PATCH", f"/issues/{abierta['number']}", {"body": cuerpo(ultimo)})
+        return f"Issue #{abierta['number']} actualizada"
     if abierta:
         _github("POST", f"/issues/{abierta['number']}/comments",
-                {"body": f"✅ Todos los servicios vuelven a responder ({ejecucion}). Se cierra la Issue."})
+                {"body": f"@{dueno} ✅ todos los servicios vuelven a responder ({ejecucion}). Se cierra la Issue."})
         _github("PATCH", f"/issues/{abierta['number']}", {"state": "closed"})
         return f"Issue #{abierta['number']} cerrada: servicios recuperados"
     return "sin incidencias"

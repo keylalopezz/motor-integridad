@@ -172,3 +172,42 @@ def test_si_no_se_puede_crear_la_issue_el_flujo_falla(monkeypatch, tmp_path):
     _en_actions(monkeypatch, tmp_path, [("Supabase", "❌ error", "pausado", 0.0)])
     monkeypatch.setattr(ma, "_github", MagicMock(side_effect=RuntimeError("sin permiso")))
     assert ma.main() == 1
+
+
+def test_la_issue_menciona_al_dueno_y_recuerda_una_vez_al_dia(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setenv("GITHUB_REPOSITORY", "keyla/motor")
+    monkeypatch.delenv("GITHUB_REPOSITORY_OWNER", raising=False)
+    ahora = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+    llamadas = []
+
+    def github(abierta):
+        def llamar(metodo, ruta, datos=None):
+            llamadas.append((metodo, ruta, datos))
+            return ([abierta] if abierta else []) if metodo == "GET" else {"number": 9}
+        return llamar
+
+    # Se abre: el cuerpo menciona al dueño (correo) y guarda la hora del aviso
+    monkeypatch.setattr(ma, "_github", github(None))
+    ma.avisar_en_issue(["Cassandra (Keyla)"], "reporte", ahora)
+    cuerpo = llamadas[-1][2]["body"]
+    assert cuerpo.startswith("@keyla ") and ma._ultimo_aviso(cuerpo) == ahora
+
+    # 4 horas después: solo se edita (sin comentario, sin correo)
+    llamadas.clear()
+    monkeypatch.setattr(ma, "_github", github({"number": 9, "body": cuerpo}))
+    ma.avisar_en_issue(["Cassandra (Keyla)"], "reporte", ahora + timedelta(hours=4))
+    assert [m for m, _, _ in llamadas] == ["GET", "PATCH"]
+    assert ma._ultimo_aviso(llamadas[-1][2]["body"]) == ahora
+
+    # 24 horas después: un comentario recordatorio con mención y se renueva la hora
+    llamadas.clear()
+    ma.avisar_en_issue(["Cassandra (Keyla)"], "reporte", ahora + timedelta(hours=24))
+    assert [m for m, _, _ in llamadas] == ["GET", "POST", "PATCH"]
+    assert llamadas[1][2]["body"].startswith("@keyla recordatorio")
+    assert ma._ultimo_aviso(llamadas[2][2]["body"]) == ahora + timedelta(hours=24)
+
+    # Recuperado: comentario con mención y cierre
+    llamadas.clear()
+    ma.avisar_en_issue([], "reporte", ahora + timedelta(hours=30))
+    assert llamadas[1][2]["body"].startswith("@keyla ✅") and llamadas[2][2] == {"state": "closed"}

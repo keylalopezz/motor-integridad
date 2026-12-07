@@ -1,7 +1,8 @@
 # Mantiene activos los servicios gratuitos que se suspenden por inactividad:
 # Supabase, MongoDB Atlas, Upstash Redis, DataStax Astra (Cassandra) y la app en Streamlit Community Cloud.
-# Si un servicio no responde, abre una sola Issue (etiqueta servicio-caido) que se actualiza en cada revisión
-# y se cierra sola al recuperarse; el flujo no falla, así no llega un correo cada 4 horas.
+# Si un servicio no responde, abre una sola Issue (etiqueta servicio-caido) que menciona al dueño del
+# repositorio: llega un correo al caer, un recordatorio al día mientras siga caído y otro al recuperarse.
+# El flujo no falla por eso, así no llega un correo de "flujo fallido" cada 4 horas.
 # Si Astra DB (Cassandra) está hibernada, pide su reanudación con la API de DataStax.
 # Secretos: SUPABASE_URL, SUPABASE_KEY, ENCRYPTION_KEY (los mismos de los respaldos) y, opcionales,
 # MOTOR_USUARIO (cuenta cuyas conexiones se mantienen activas; sin él, se revisan todas) y
