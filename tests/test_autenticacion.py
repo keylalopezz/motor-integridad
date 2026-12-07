@@ -110,3 +110,11 @@ def test_texto_de_la_politica():
     texto = politica_privacidad.texto()
     for fragmento in ("Ley N.° 29733", "ARCO", "administrador", "bcrypt", "flujo transfronterizo", politica_privacidad.VERSION):
         assert fragmento in texto
+
+
+def test_no_se_puede_registrar_el_nombre_del_administrador():
+    auth, tabla = crear_auth()
+    for nombre in ("admin", "Administrador", "ROOT"):
+        ok, msj = auth.registrar_usuario(nombre, "secreto1", True)
+        assert not ok and "no está disponible" in msj
+    tabla.insert.assert_not_called()

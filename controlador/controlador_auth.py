@@ -6,7 +6,7 @@ import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modelo.autenticacion import Autenticacion
-from modelo.administrador import verificar_admin
+from modelo.administrador import es_cuenta_admin, verificar_admin
 from modelo.bitacora_admin import BitacoraAdmin
 from modelo.bloqueo import bloqueado_hasta, mensaje_bloqueo, politica
 from modelo.politica_privacidad import VERSION as VERSION_PRIVACIDAD
@@ -76,6 +76,22 @@ class ControladorAuth:
             BitacoraAdmin().registrar("inicio_sesion", {k: cliente.get(k) for k in ("navegador", "sistema", "dispositivo")},
                                       ip=cliente.get("ip"))
         return exito, mensaje
+
+    def ingresar(self, usuario: str, password: str,
+                 cliente: Optional[Dict] = None) -> Tuple[bool, str, Optional[str], bool]:
+        """Login único de la web: decide por el nombre si es el administrador o un usuario.
+
+        Devuelve ``(exito, mensaje, usuario_registrado, es_admin)``. Los mensajes de error son los
+        mismos para las dos cuentas, así nadie deduce cuál es la del administrador probando nombres.
+        """
+        if not es_cuenta_admin(usuario):
+            exito, mensaje, registrado = self.login(usuario, password, cliente)
+            return exito, mensaje, registrado, False
+        exito, mensaje = self.login_admin(usuario, password, cliente)
+        if not exito:
+            mensaje = (mensaje.replace("Credenciales de administrador incorrectas.", "Usuario o contraseña incorrectos.")
+                       .replace("Acceso de administrador bloqueado", "Cuenta bloqueada"))
+        return exito, mensaje, None, exito
 
     def iniciar_sesion(self, usuario: str, cliente: Optional[Dict] = None) -> Optional[str]:
         """Abre la sesión web con los datos del cliente; devuelve su id."""

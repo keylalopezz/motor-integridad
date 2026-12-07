@@ -153,3 +153,58 @@ def test_sin_incidentes_no_hay_alertas():
     datos = {"usuarios": [{"usuario": "Keyla"}],
              "intentos": [{"usuario": "Keyla", "exito": True, "ip": "1.1.1.1", "creado_en": AHORA.isoformat()}]}
     assert mod_alertas.generar_alertas(datos) == []
+
+
+# --------------------------------------------------------------------------- login único y nombres reservados
+
+def test_ingresar_enruta_al_administrador_y_oculta_su_mensaje(monkeypatch):
+    from controlador.controlador_auth import ControladorAuth
+    from modelo import administrador
+    monkeypatch.setattr(administrador, "obtener_config",
+                        lambda c: {"ADMIN_USUARIO": "admin", "ADMIN_PASSWORD_HASH": "x"}.get(c))
+    import controlador.controlador_auth as ctrl_mod
+    with patch.object(ControladorAuth, "__init__", lambda self: None), \
+            patch.object(ControladorAuth, "login_admin", return_value=(False, "Credenciales de administrador incorrectas.")) as admin, \
+            patch.object(ControladorAuth, "login") as login:
+        ctrl = ControladorAuth()
+        assert ctrl.ingresar(" ADMIN ", "x") == (False, "Usuario o contraseña incorrectos.", None, False)
+        admin.assert_called_once()
+        login.assert_not_called()
+    with patch.object(ControladorAuth, "__init__", lambda self: None), \
+            patch.object(ControladorAuth, "login_admin", return_value=(True, "ok")):
+        assert ControladorAuth().ingresar("admin", "x") == (True, "ok", None, True)
+    with patch.object(ControladorAuth, "__init__", lambda self: None), \
+            patch.object(ControladorAuth, "login_admin") as admin, \
+            patch.object(ControladorAuth, "login", return_value=(True, "ok", "Keyla")):
+        assert ControladorAuth().ingresar("keyla", "x") == (True, "ok", "Keyla", False)
+        admin.assert_not_called()
+
+
+def test_ingresar_bloqueo_del_admin_usa_el_mensaje_general(monkeypatch):
+    from controlador.controlador_auth import ControladorAuth
+    from modelo import administrador
+    monkeypatch.setattr(administrador, "obtener_config",
+                        lambda c: {"ADMIN_USUARIO": "admin", "ADMIN_PASSWORD_HASH": "x"}.get(c))
+    aviso = "Acceso de administrador bloqueado temporalmente por demasiados intentos fallidos. Intenta de nuevo en 30 minutos."
+    with patch.object(ControladorAuth, "__init__", lambda self: None), \
+            patch.object(ControladorAuth, "login_admin", return_value=(False, aviso)):
+        mensaje = ControladorAuth().ingresar("admin", "x")[1]
+    assert mensaje.startswith("Cuenta bloqueada temporalmente") and "administrador" not in mensaje
+
+
+def test_sin_admin_configurado_todo_va_al_login_normal(monkeypatch):
+    from controlador.controlador_auth import ControladorAuth
+    from modelo import administrador
+    monkeypatch.setattr(administrador, "obtener_config", lambda c: None)
+    with patch.object(ControladorAuth, "__init__", lambda self: None), \
+            patch.object(ControladorAuth, "login", return_value=(False, "Usuario o contraseña incorrectos.", None)) as login:
+        assert ControladorAuth().ingresar("admin", "x")[3] is False
+        login.assert_called_once()
+
+
+def test_nombres_reservados(monkeypatch):
+    from modelo import administrador
+    monkeypatch.setattr(administrador, "obtener_config",
+                        lambda c: {"ADMIN_USUARIO": "jefe", "ADMIN_PASSWORD_HASH": "x"}.get(c))
+    assert administrador.nombre_reservado("Admin") and administrador.nombre_reservado("JEFE")
+    assert administrador.nombre_reservado("administrador") and not administrador.nombre_reservado("Keyla")

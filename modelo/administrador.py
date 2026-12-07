@@ -26,6 +26,23 @@ def admin_configurado() -> bool:
     return bool(obtener_config("ADMIN_USUARIO") and obtener_config("ADMIN_PASSWORD_HASH"))
 
 
+# Nombres que nadie puede registrar, para que ninguna cuenta se confunda con la del administrador
+NOMBRES_RESERVADOS = {"admin", "administrador", "administrator", "root", "soporte"}
+
+
+def es_cuenta_admin(usuario: str) -> bool:
+    """Indica si el nombre escrito en el login es el de la cuenta de administrador configurada."""
+    esperado = obtener_config("ADMIN_USUARIO")
+    if not (esperado and admin_configurado()):
+        return False
+    return hmac.compare_digest((usuario or "").strip().lower().encode(), esperado.strip().lower().encode())
+
+
+def nombre_reservado(usuario: str) -> bool:
+    """Nombres que no se pueden usar para crear cuentas de usuario."""
+    return (usuario or "").strip().lower() in NOMBRES_RESERVADOS or es_cuenta_admin(usuario)
+
+
 def generar_hash(password: str) -> str:
     """Hash bcrypt para guardar en ``ADMIN_PASSWORD_HASH``."""
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")

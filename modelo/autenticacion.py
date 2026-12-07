@@ -6,6 +6,7 @@ import bcrypt
 from typing import Dict, Tuple, Optional
 from .supabase_client import SupabaseClient
 from .registro_logs import obtener_logger
+from .administrador import nombre_reservado
 from .politica_privacidad import VERSION as VERSION_PRIVACIDAD
 
 log = obtener_logger("autenticacion")
@@ -32,6 +33,8 @@ class Autenticacion:
         usuario = (usuario or "").strip()
         if not USUARIO_VALIDO.fullmatch(usuario):
             return False, "El usuario debe tener de 3 a 30 caracteres: letras, números, guion o guion bajo, sin espacios."
+        if nombre_reservado(usuario):
+            return False, "Ese nombre de usuario no está disponible."
         if len(password or "") < 6:
             return False, "La contraseña debe tener al menos 6 caracteres."
 

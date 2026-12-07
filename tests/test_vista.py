@@ -178,16 +178,48 @@ def test_panel_admin_filtra_y_prepara_exportaciones(datos_admin):
     assert len(app.get("download_button")) == 2
 
 
-def test_login_tiene_pestana_de_administrador(monkeypatch):
-    from modelo import administrador
-    monkeypatch.setattr(administrador, "admin_configurado", lambda: True)
-    with patch("controlador.controlador_auth.ControladorAuth.login_admin", return_value=(True, "ok")):
-        app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
-        assert any("Administrador" in t.label for t in app.tabs)
-        app.text_input(key="admin_usuario").input("admin")
-        app.text_input(key="admin_password").input("ClaveSegura2026")
-        app = sin_errores(next(b for b in app.button if "panel de administración" in b.label).click().run())
+def login_app() -> AppTest:
+    return AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
+
+
+def test_login_unico_reconoce_al_administrador():
+    with patch("controlador.controlador_auth.ControladorAuth.ingresar", return_value=(True, "ok", None, True)) as ingresar:
+        app = login_app()
+        assert not app.tabs
+        app.text_input(key="usuario_login").input("admin")
+        app.text_input(key="password_login").input("ClaveSegura2026")
+        app = sin_errores(next(b for b in app.button if b.label == "Ingresar").click().run())
+    assert ingresar.call_args.args[:2] == ("admin", "ClaveSegura2026")
     assert app.session_state["es_admin"] is True and app.session_state["usuario"] is None
+
+
+def test_login_unico_abre_la_sesion_del_usuario():
+    with patch("controlador.controlador_auth.ControladorAuth.ingresar", return_value=(True, "ok", "Keyla", False)), \
+            patch("controlador.controlador_auth.ControladorAuth.iniciar_sesion", return_value="s1"):
+        app = login_app()
+        app.text_input(key="usuario_login").input("keyla")
+        app.text_input(key="password_login").input("secreto1")
+        app = sin_errores(next(b for b in app.button if b.label == "Ingresar").click().run())
+    assert app.session_state["usuario"] == "Keyla" and app.session_state["sesion_id"] == "s1"
+    assert "es_admin" not in app.session_state
+
+
+def test_login_muestra_el_error_sin_revelar_la_cuenta():
+    with patch("controlador.controlador_auth.ControladorAuth.ingresar",
+               return_value=(False, "Usuario o contraseña incorrectos.", None, False)):
+        app = login_app()
+        app.text_input(key="usuario_login").input("admin")
+        app.text_input(key="password_login").input("mala")
+        app = sin_errores(next(b for b in app.button if b.label == "Ingresar").click().run())
+    assert "incorrectos" in app.error[0].value and "logged_in" not in app.session_state
+
+
+def test_login_y_registro_se_alternan_con_botones():
+    app = login_app()
+    app = sin_errores(app.button(key="ir_registro").click().run())
+    assert any(b.label == "Registrarse" for b in app.button)
+    app = sin_errores(app.button(key="ir_login").click().run())
+    assert any(b.label == "Ingresar" for b in app.button)
 
 
 def test_app_registra_la_pagina_visitada(datos, supabase_simulado):
@@ -257,19 +289,21 @@ def test_panel_admin_muestra_la_salud_de_la_plataforma(datos_admin):
 
 def test_registro_requiere_la_casilla_de_privacidad():
     with patch("controlador.controlador_auth.ControladorAuth.registrar", return_value=(True, "ok")) as registrar:
-        app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
+        app = sin_errores(login_app().button(key="ir_registro").click().run())
         boton = next(b for b in app.button if b.label == "Registrarse")
         assert boton.disabled
         campos = {t.label: t for t in app.text_input}
         campos["Nombre de usuario"].input("Nuevo")
-        campos["Nueva Contraseña"].input("secreto1")
+        campos["Contraseña"].input("secreto1")
         app.checkbox(key="acepta_privacidad").check()
         app = sin_errores(app.run())
         boton = next(b for b in app.button if b.label == "Registrarse")
         assert not boton.disabled
         app = sin_errores(boton.click().run())
     registrar.assert_called_once_with("Nuevo", "secreto1", True)
+    # Vuelve al login con el aviso y el nombre ya escrito
     assert "Cuenta creada" in app.success[0].value
+    assert app.text_input(key="usuario_login").value == "Nuevo"
 
 
 def test_login_abre_la_politica_de_privacidad():
