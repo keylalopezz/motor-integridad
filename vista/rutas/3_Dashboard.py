@@ -90,6 +90,9 @@ col_f1, col_f2 = st.columns([1, 1])
 dias = col_f1.selectbox("Periodo", [7, 30, 90], index=1, format_func=lambda d: f"Últimos {d} días")
 alcance = col_f2.radio("Alcance", ["Mi cuenta", "Toda la plataforma"], horizontal=True)
 eventos = cache.eventos(usuario, dias, alcance == "Toda la plataforma")
+if eventos:
+    # Las visitas a páginas son navegación (panel de administrador), no acciones sobre los datos
+    eventos = [e for e in eventos if e.get("accion") != "pagina"]
 
 if eventos is None:
     st.info("Las métricas de uso se activan al aplicar la migración `eventos_uso` (Liquibase, ver README).")

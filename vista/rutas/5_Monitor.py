@@ -4,6 +4,7 @@ import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from modelo.gestor_conexiones import GestorConexiones
+from modelo.metricas_uso import MetricasUso
 from modelo.adaptadores import get_adapter
 from modelo.motor_reglas import MotorReglas
 from modelo.registro_logs import registros_recientes
@@ -31,6 +32,7 @@ if btn_inspeccionar:
         with st.spinner(f"Conectando con {motor_monitor.upper()} y recopilando telemetría..."):
             adapter = get_adapter(motor_monitor, usuario)
             info = adapter.obtener_info_completa()
+            MetricasUso(usuario).registrar("diagnostico", {"motor": motor_monitor, "ok": True})
             st.session_state["monitor_resultado"] = {
                 "motor": motor_monitor,
                 "info": info,
@@ -38,6 +40,7 @@ if btn_inspeccionar:
             }
             st.session_state.pop("monitor_error", None)
     except Exception as error:
+        MetricasUso(usuario).registrar("diagnostico", {"motor": motor_monitor, "ok": False, "error": type(error).__name__})
         st.session_state["monitor_error"] = f"{type(error).__name__}: {error}"
         st.session_state.pop("monitor_resultado", None)
     finally:
@@ -213,6 +216,8 @@ if resultado and resultado["motor"] == motor_monitor:
                 try:
                     adapter_muestra = get_adapter(motor_monitor, usuario)
                     muestra_datos = adapter_muestra.obtener_muestra(item_seleccionado, int(limite_filas))
+                    MetricasUso(usuario).registrar("exploracion", {"motor": motor_monitor, "coleccion": item_seleccionado,
+                                                                   "registros": len(muestra_datos)})
                     st.session_state["datos_explorador"] = (motor_monitor, item_seleccionado, muestra_datos)
                 except Exception as err:
                     st.error(f"Error al leer datos: {err}")

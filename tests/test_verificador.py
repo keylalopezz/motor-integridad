@@ -110,3 +110,19 @@ def test_campos_nulos_no_cuentan_como_duplicados_ni_huerfanos():
     finally:
         del MOTORES["cassandra"]
     assert errores == [] and res == []
+
+
+def test_escaneo_cuenta_registros_y_estadisticas_por_motor():
+    reglas = [regla("unicidad", campo="email"),
+              regla("consistencia", motor_destino="redis", coleccion_destino="usuarios", campo_destino="_id"),
+              regla("esquema", motor_origen="cassandra", schema={"type": "object"})]
+    with patch.object(mod, "MotorReglas") as mr, patch.object(mod, "LogAuditoria"), \
+            patch.object(mod, "get_adapter", side_effect=lambda motor, usuario: MOTORES[motor]):
+        mr.return_value.obtener_reglas.return_value = reglas
+        v = mod.VerificadorBatch("test")
+        v.ejecutar_verificacion()
+    # unicidad: 4 usuarios de mongo; consistencia: 4 de mongo + 2 de redis
+    assert v.registros_revisados == 10
+    assert v.por_motor["mongodb"]["lecturas"] == 2 and v.por_motor["mongodb"]["registros"] == 8
+    assert v.por_motor["redis"]["registros"] == 2
+    assert v.por_motor["cassandra"]["errores"] == 1

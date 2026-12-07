@@ -33,7 +33,7 @@ with tab1:
                         st.json(r['schema'])
                     
                     if st.button("🗑️ Eliminar", key=f"del_{r['id']}"):
-                        controlador.eliminar_regla(r['id'])
+                        controlador.eliminar_regla(r['id'], r)
                         cache.invalidar()
                         st.session_state["reglas_aviso"] = "🗑️ Regla eliminada."
                         st.rerun()

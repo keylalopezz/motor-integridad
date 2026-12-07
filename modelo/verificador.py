@@ -37,7 +37,24 @@ class VerificadorBatch:
         self._fabrica = fabrica_adaptadores
         self.errores: List[str] = []
         self.duracion_ms: float = 0.0
+        # Registros leídos y estadísticas por motor del último escaneo (telemetría y salud de la plataforma)
+        self.registros_revisados: int = 0
+        self.por_motor: Dict[str, Dict[str, float]] = {}
         self._adaptadores: Dict[str, Any] = {}
+
+    def _estadistica(self, motor: str) -> Dict[str, float]:
+        return self.por_motor.setdefault(motor, {"lecturas": 0, "registros": 0, "ms": 0.0, "errores": 0})
+
+    def _leer(self, motor: str, coleccion: str) -> List[Dict]:
+        """Lee todos los registros de ``coleccion`` midiendo el tiempo y el volumen por motor."""
+        inicio = time.perf_counter()
+        registros = self._adaptador(motor).obtener_todos(coleccion)
+        estadistica = self._estadistica(motor)
+        estadistica["lecturas"] += 1
+        estadistica["registros"] += len(registros)
+        estadistica["ms"] = round(estadistica["ms"] + (time.perf_counter() - inicio) * 1000, 1)
+        self.registros_revisados += len(registros)
+        return registros
 
     def _adaptador(self, motor: str):
         # Reutiliza una conexion por motor durante todo el escaneo
@@ -61,6 +78,8 @@ class VerificadorBatch:
         reglas = self.motor_reglas.obtener_reglas()
         violaciones_detectadas = []
         self.errores = []
+        self.registros_revisados = 0
+        self.por_motor = {}
         log.info("Escaneo iniciado con %d regla(s)", len(reglas), extra={"usuario": self.usuario})
         verificadores = {
             'referencial': self._verificar_referencial,
@@ -80,6 +99,7 @@ class VerificadorBatch:
                 except Exception as e:
                     # Si la regla no se pudo evaluar se conservan sus violaciones anteriores
                     self.errores.append(f"Regla {descripcion}: {type(e).__name__}: {e}")
+                    self._estadistica(regla.get('motor_origen') or 'desconocido')["errores"] += 1
                     log.error("No se pudo evaluar la regla %s: %s", descripcion, e, extra={"usuario": self.usuario})
                     continue
                 self.auditoria.limpiar_regla(regla['id'])
@@ -111,8 +131,8 @@ class VerificadorBatch:
         if not (motor_destino and regla.get('coleccion_destino') and campo_destino):
             raise ValueError("La regla referencial necesita motor, coleccion y campo de destino.")
 
-        registros_origen = self._adaptador(motor_origen).obtener_todos(regla['coleccion_origen'])
-        registros_destino = self._adaptador(motor_destino).obtener_todos(regla['coleccion_destino'])
+        registros_origen = self._leer(motor_origen, regla['coleccion_origen'])
+        registros_destino = self._leer(motor_destino, regla['coleccion_destino'])
         existentes = {_clave(r[campo_destino]) for r in registros_destino if _tiene_valor(r, campo_destino)}
 
         motores = f"{motor_origen},{motor_destino}"
@@ -132,8 +152,8 @@ class VerificadorBatch:
         if not (motor_destino and regla.get('coleccion_destino') and campo_destino):
             raise ValueError("La regla de consistencia necesita motor, coleccion y campo de destino.")
 
-        registros_origen = self._adaptador(motor_origen).obtener_todos(regla['coleccion_origen'])
-        registros_destino = self._adaptador(motor_destino).obtener_todos(regla['coleccion_destino'])
+        registros_origen = self._leer(motor_origen, regla['coleccion_origen'])
+        registros_destino = self._leer(motor_destino, regla['coleccion_destino'])
         indice_destino = {_clave(r[campo_destino]): r for r in registros_destino if _tiene_valor(r, campo_destino)}
 
         motores = f"{motor_origen},{motor_destino}"
@@ -177,7 +197,7 @@ class VerificadorBatch:
 
         validador = jsonschema.validators.validator_for(schema)(schema)
         violaciones = []
-        for registro in self._adaptador(motor_origen).obtener_todos(coleccion_origen):
+        for registro in self._leer(motor_origen, coleccion_origen):
             errores = [e.message for e in validador.iter_errors(registro)]
             if errores:
                 violaciones.append(self._violacion(regla, motor_origen, {**registro, "_errores_esquema": errores}))
@@ -192,7 +212,7 @@ class VerificadorBatch:
             return []
 
         valores_vistos: Dict[str, List[Dict]] = {}
-        for registro in self._adaptador(motor_origen).obtener_todos(coleccion_origen):
+        for registro in self._leer(motor_origen, coleccion_origen):
             if _tiene_valor(registro, campo):
                 valores_vistos.setdefault(_clave(registro[campo]), []).append(registro)
 

@@ -7,6 +7,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
 from modelo.gestor_conexiones import GestorConexiones
 from modelo.adaptadores import MongoAdapter, RedisAdapter, CassandraAdapter
 from modelo.integraciones.github_issues import ErrorGitHub, IntegracionGitHub
+from modelo.metricas_uso import MetricasUso
 from vista import cache
 
 usuario = st.session_state.get("usuario")
@@ -38,8 +39,10 @@ def probar_y_guardar(motor: str, clase_adaptador, config: dict, probar_solo: boo
         with st.spinner(f"Probando conexión con {motor.upper()}..."):
             adapter = clase_adaptador(config)
             salud = adapter.verificar_salud()
+        MetricasUso(usuario).registrar("prueba_conexion", {"motor": motor, "ok": True, "latencia_ms": salud.get("latencia_ms")})
         st.success(f"✅ Conexión correcta ({salud.get('latencia_ms')} ms).")
     except Exception as e:
+        MetricasUso(usuario).registrar("prueba_conexion", {"motor": motor, "ok": False, "error": type(e).__name__})
         st.error(f"❌ No se pudo conectar: {type(e).__name__}: {e}")
         return
     finally:
@@ -208,6 +211,7 @@ else:
                     try:
                         with st.spinner("Verificando el acceso a GitHub..."):
                             info = IntegracionGitHub(token, repo).verificar()
+                        MetricasUso(usuario).registrar("prueba_conexion", {"motor": "github", "ok": True})
                         if not info["issues"]:
                             st.warning(f"⚠️ {info['nombre']} tiene los Issues desactivados (Settings → Features → Issues).")
                         st.success(f"✅ Acceso correcto a {info['nombre']}.")
@@ -216,6 +220,7 @@ else:
                             cache.invalidar()
                             st.success("💾 Integración guardada. Ya puedes crear Issues desde la página Reportes.")
                     except ErrorGitHub as e:
+                        MetricasUso(usuario).registrar("prueba_conexion", {"motor": "github", "ok": False, "error": "ErrorGitHub"})
                         st.error(f"❌ {e}")
 
                 if config_gh and st.button("🗑️ Eliminar integración guardada", width="stretch", key="borrar_github"):

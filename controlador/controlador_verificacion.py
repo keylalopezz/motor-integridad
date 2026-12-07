@@ -9,7 +9,7 @@ from collections import Counter
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modelo.validador import Validador
 from modelo.verificador import VerificadorBatch
-from modelo.metricas_uso import MetricasUso
+from modelo.metricas_uso import MetricasUso, recortar
 
 class ControladorVerificacion:
     """Ejecuta la validación pre-escritura y el Scan Batch."""
@@ -26,6 +26,7 @@ class ControladorVerificacion:
         valido, mensaje = self.validador.validar_registro(motor, coleccion, registro)
         self.metricas.registrar("validacion", {
             "motor": motor, "coleccion": coleccion, "valido": valido, "origen": self.origen,
+            "mensaje": str(mensaje)[:500], "registro": recortar(registro),
             "duracion_ms": round((time.perf_counter() - inicio) * 1000, 1)})
         return valido, mensaje
 
@@ -35,5 +36,8 @@ class ControladorVerificacion:
         self.metricas.registrar("escaneo", {
             "anomalias": len(violaciones), "errores": len(self.verificador.errores), "origen": self.origen,
             "duracion_ms": self.verificador.duracion_ms,
-            "por_tipo": dict(Counter(v.get("tipo") for v in violaciones))})
+            "registros": self.verificador.registros_revisados,
+            "por_tipo": dict(Counter(v.get("tipo") for v in violaciones)),
+            "por_motor": self.verificador.por_motor,
+            "detalle_errores": [str(e)[:300] for e in self.verificador.errores[:10]]})
         return violaciones, self.verificador.errores

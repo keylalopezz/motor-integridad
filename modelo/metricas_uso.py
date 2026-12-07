@@ -1,6 +1,7 @@
 """Registro y consulta de los eventos de utilización del producto (tabla ``eventos_uso``)."""
+import json
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from .supabase_client import SupabaseClient
 from .registro_logs import obtener_logger
 
@@ -19,7 +20,22 @@ ACCIONES = {
     "reporte_excel": "Reporte Excel",
     "issue_github": "Issue en GitHub",
     "integracion": "Integración configurada",
+    "pagina": "Página visitada",
+    "prueba_conexion": "Prueba de conexión",
+    "conexion_eliminada": "Conexión eliminada",
+    "integracion_eliminada": "Integración eliminada",
+    "regla_eliminada": "Regla eliminada",
+    "diagnostico": "Diagnóstico de motor",
+    "exploracion": "Exploración de datos",
 }
+
+
+def recortar(valor: Any, limite: int = 2000) -> Any:
+    """Devuelve ``valor`` listo para jsonb; si su JSON supera ``limite`` caracteres, un texto recortado."""
+    texto = json.dumps(valor, default=str, ensure_ascii=False)
+    if len(texto) <= limite:
+        return json.loads(texto)
+    return texto[:limite] + "… (recortado)"
 
 
 class MetricasUso:

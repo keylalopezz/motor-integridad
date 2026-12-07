@@ -53,6 +53,11 @@ class GestorConexiones:
         """Guarda (upsert) la configuración cifrada de ``motor`` y registra el evento de uso."""
         if not self.supabase:
             return {}
+        try:
+            existia = bool(self.supabase.table('conexiones_motores').select('motor')
+                           .eq('usuario', self.usuario).eq('motor', motor).execute().data)
+        except Exception:
+            existia = None
         data = {
             "usuario": self.usuario,
             "motor": motor,
@@ -61,8 +66,12 @@ class GestorConexiones:
         # Supabase upsert requires specifying the conflicting columns for composite keys
         response = self.supabase.table('conexiones_motores').upsert(data, on_conflict='usuario,motor').execute()
         from .metricas_uso import MetricasUso
+        from .enmascarar import resumen_conexion
         accion = "integracion" if motor in INTEGRACIONES else "conexion"
-        MetricasUso(self.usuario).registrar(accion, {"motor": motor})
+        # Solo la ficha enmascarada: el historial nunca guarda contraseñas ni tokens
+        MetricasUso(self.usuario).registrar(accion, {
+            "motor": motor, "cambio": "actualizada" if existia else "nueva" if existia is False else "guardada",
+            "ficha": resumen_conexion(motor, config)})
         log.info("Conexión de %s guardada (cifrada)", motor, extra={"usuario": self.usuario})
         return response.data[0] if response.data else {}
 
@@ -86,4 +95,7 @@ class GestorConexiones:
         """Elimina la conexión guardada de ``motor``."""
         if self.supabase:
             self.supabase.table('conexiones_motores').delete().eq('usuario', self.usuario).eq('motor', motor).execute()
+            from .metricas_uso import MetricasUso
+            accion = "integracion_eliminada" if motor in INTEGRACIONES else "conexion_eliminada"
+            MetricasUso(self.usuario).registrar(accion, {"motor": motor})
             log.info("Conexión de %s eliminada", motor, extra={"usuario": self.usuario})
