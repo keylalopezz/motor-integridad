@@ -12,6 +12,8 @@ from modelo import exportar_admin
 from modelo.bitacora_admin import BitacoraAdmin, describir as describir_bitacora
 from modelo.alertas import generar_alertas, para_mostrar
 from modelo.dashboard_admin import dashboard_global
+from modelo.registro_logs import registros_recientes
+from modelo.salud import resumen_salud
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
 from vista import cache
 
@@ -108,9 +110,9 @@ def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal
                      sort=f"-{y}" if ordenar else False)
 
 
-tab_dashboard, tab_usuarios, tab_ficha, tab_alertas, tab_seguridad, tab_bitacora = st.tabs(
+tab_dashboard, tab_usuarios, tab_ficha, tab_alertas, tab_seguridad, tab_salud, tab_bitacora = st.tabs(
     ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🚨 Alertas de seguridad", "🔐 Intentos fallidos",
-     "📜 Bitácora del administrador"])
+     "🩺 Salud de la plataforma", "📜 Bitácora del administrador"])
 
 with tab_dashboard:
     tablero = dashboard_global(datos)
@@ -249,3 +251,27 @@ with tab_alertas:
                                                 "media": "🟡 Media"}[n])
         filas = para_mostrar(alertas, None if nivel == "Todas" else nivel)
         tabla(filas, alto=400 if len(filas) > 12 else "auto")
+
+with tab_salud:
+    st.caption("Calculado con lo ya registrado (escaneos, pruebas de conexión y diagnósticos): no se conecta a las "
+               "bases de datos de los usuarios.")
+    salud = resumen_salud(datos, registros_recientes(limite=1000))
+
+    st.markdown("##### Motores: éxito, errores y tiempos")
+    tabla(salud["motores"])
+
+    r1, r2 = st.columns(2)
+    with r1:
+        st.markdown("##### Validación pre-escritura (RNF: menos de 3 s)")
+        tabla([{"Indicador": k, "Valor": v} for k, v in salud["rendimiento"]["validacion"].items()])
+    with r2:
+        st.markdown("##### Escaneo por lotes")
+        tabla([{"Indicador": k, "Valor": v} for k, v in salud["rendimiento"]["escaneo"].items()])
+
+    st.markdown("##### Errores y advertencias recientes del log")
+    k1, k2 = st.columns(2)
+    for columna, (etiqueta, valor) in zip((k1, k2), salud["kpis"].items()):
+        columna.metric(etiqueta, valor)
+    st.caption("Últimos registros de este servidor desde su último reinicio (Streamlit Cloud reinicia la app al "
+               "desplegar o tras un tiempo sin uso). Las URI con credenciales aparecen enmascaradas.")
+    tabla(salud["errores_log"], alto=400 if len(salud["errores_log"]) > 12 else "auto")

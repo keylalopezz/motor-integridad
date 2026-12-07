@@ -233,3 +233,9 @@ def test_panel_admin_muestra_alertas_de_seguridad(datos_admin):
     assert "alerta(s) de seguridad crítica(s)" in app.error[0].value
     metricas = {m.label: m.value for m in app.metric}
     assert int(metricas["Alertas de seguridad"]) >= 1
+
+
+def test_panel_admin_muestra_la_salud_de_la_plataforma(datos_admin):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    assert any("Validación pre-escritura" in m.value for m in app.markdown)
+    assert "Errores en el log" in {m.label for m in app.metric}
