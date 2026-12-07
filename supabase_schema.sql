@@ -98,6 +98,7 @@ create table if not exists intentos_login (
   usuario text not null,
   exito boolean not null,
   es_admin boolean not null default false,
+  bloqueado boolean not null default false,
   origen text not null default 'web',
   ip text,
   navegador text,

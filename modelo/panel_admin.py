@@ -293,7 +293,8 @@ def intentos_fallidos(datos: Dict[str, Any], usuario: Optional[str] = None) -> L
              and (usuario is None or (i.get("usuario") or "").lower() == usuario.lower())]
     return [{"Fecha": fecha_local(i.get("creado_en")), "Usuario escrito": i.get("usuario"),
              "Cuenta": "Administrador" if i.get("es_admin") else "Usuario", "Origen": (i.get("origen") or "web").upper(),
-             "IP": i.get("ip") or "—", "Navegador": i.get("navegador") or "—", "Sistema": i.get("sistema") or "—"}
+             "IP": i.get("ip") or "—", "Navegador": i.get("navegador") or "—", "Sistema": i.get("sistema") or "—",
+             "Rechazado por bloqueo": "Sí" if i.get("bloqueado") else "No"}
             for i in sorted(filas, key=lambda i: i.get("creado_en") or "", reverse=True)]
 
 

@@ -10,6 +10,7 @@ import streamlit as st
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from modelo import exportar_admin
 from modelo.bitacora_admin import BitacoraAdmin, describir as describir_bitacora
+from modelo.alertas import generar_alertas, para_mostrar
 from modelo.dashboard_admin import dashboard_global
 from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
 from vista import cache
@@ -38,13 +39,18 @@ st.caption(f"Datos leídos el {fecha_local(datos.get('generado_en'))}. Se actual
 
 resumen = resumen_usuarios(datos)
 intentos = intentos_fallidos(datos)
+alertas = generar_alertas(datos)
+criticas = sum(1 for a in alertas if a["_nivel"] == "critica")
+if criticas:
+    st.error(f"🚨 Hay {criticas} alerta(s) de seguridad crítica(s) en el periodo. Revisa la pestaña «Alertas de seguridad».")
 
-m1, m2, m3, m4, m5 = st.columns(5)
+m1, m2, m3, m4, m5, m6 = st.columns(6)
 m1.metric("Usuarios registrados", len(resumen))
 m2.metric("En línea ahora", sum(1 for f in resumen if f["Estado"].startswith("🟢")))
 m3.metric("Sesiones en el periodo", len(datos.get("sesiones", [])))
 m4.metric("Escaneos en el periodo", sum(f["Escaneos"] for f in resumen))
 m5.metric("Intentos fallidos", len(intentos))
+m6.metric("Alertas de seguridad", len(alertas))
 
 
 def tabla(filas, alto="auto"):
@@ -102,8 +108,9 @@ def grafico(titulo: str, filas, x: str, y: str, tipo: str = "barras", horizontal
                      sort=f"-{y}" if ordenar else False)
 
 
-tab_dashboard, tab_usuarios, tab_ficha, tab_seguridad, tab_bitacora = st.tabs(
-    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos", "📜 Bitácora del administrador"])
+tab_dashboard, tab_usuarios, tab_ficha, tab_alertas, tab_seguridad, tab_bitacora = st.tabs(
+    ["📊 Dashboard global", "👥 Usuarios", "🔎 Ficha de usuario", "🚨 Alertas de seguridad", "🔐 Intentos fallidos",
+     "📜 Bitácora del administrador"])
 
 with tab_dashboard:
     tablero = dashboard_global(datos)
@@ -230,3 +237,15 @@ with tab_bitacora:
         tabla([{"Fecha": fecha_local(r.get("creado_en")), "Administrador": r.get("administrador"),
                 "Acción": describir_bitacora(r), "IP": r.get("ip") or "—"} for r in registros],
               alto=400 if len(registros) > 12 else "auto")
+
+with tab_alertas:
+    st.caption("Solo visibles para el administrador. 🔴 Crítica: bloqueos y ataques al acceso de administrador · "
+               "🟠 Alta: fuerza bruta o acceso tras varios fallos · 🟡 Media: usuarios inexistentes o cambio rápido de IP.")
+    if not alertas:
+        st.success("✅ Sin alertas de seguridad en el periodo.")
+    else:
+        nivel = st.radio("Nivel", ["Todas", "critica", "alta", "media"], horizontal=True, key="admin_nivel_alerta",
+                         format_func=lambda n: {"Todas": "Todas", "critica": "🔴 Crítica", "alta": "🟠 Alta",
+                                                "media": "🟡 Media"}[n])
+        filas = para_mostrar(alertas, None if nivel == "Todas" else nivel)
+        tabla(filas, alto=400 if len(filas) > 12 else "auto")

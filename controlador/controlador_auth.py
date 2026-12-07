@@ -8,6 +8,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from modelo.autenticacion import Autenticacion
 from modelo.administrador import verificar_admin
 from modelo.bitacora_admin import BitacoraAdmin
+from modelo.bloqueo import bloqueado_hasta, mensaje_bloqueo, politica
 from modelo.metricas_uso import MetricasUso
 from modelo.sesiones import RegistroSesiones
 from modelo.registro_logs import obtener_logger
@@ -27,22 +28,48 @@ class ControladorAuth:
             MetricasUso((usuario or "").strip()).registrar("registro")
         return exito, mensaje
 
+    def _bloqueo(self, usuario: str, es_admin: bool):
+        """Fin del bloqueo temporal vigente de la cuenta, o ``None``."""
+        maximo, minutos = politica(es_admin)
+        return bloqueado_hasta(self.sesiones.intentos_recientes(usuario, minutos, es_admin), maximo, minutos)
+
     def login(self, usuario: str, password: str, cliente: Optional[Dict] = None,
               origen: str = "web") -> Tuple[bool, str, Optional[str]]:
-        """Verifica credenciales y guarda el intento; devuelve ``(exito, mensaje, usuario_registrado)``."""
+        """Verifica credenciales y guarda el intento; devuelve ``(exito, mensaje, usuario_registrado)``.
+
+        Tras demasiados fallos la cuenta queda bloqueada un tiempo (``modelo.bloqueo``), también en la CLI.
+        """
+        hasta = self._bloqueo(usuario, es_admin=False)
+        if hasta:
+            self.sesiones.registrar_intento(usuario, False, cliente, origen=origen, bloqueado=True)
+            log.warning("Intento rechazado: cuenta bloqueada temporalmente", extra={"usuario": usuario})
+            return False, mensaje_bloqueo(hasta), None
         exito, mensaje, registrado = self.auth.verificar_login(usuario, password)
         # Un fallo de conexión con Supabase no es un intento fallido de la persona
         if exito or "incorrectos" in mensaje:
             self.sesiones.registrar_intento(registrado or usuario, exito, cliente, origen=origen)
         if exito:
             MetricasUso(registrado).registrar("login", {"origen": origen})
+        elif "incorrectos" in mensaje:
+            hasta = self._bloqueo(usuario, es_admin=False)
+            if hasta:
+                log.warning("Cuenta bloqueada temporalmente por intentos fallidos", extra={"usuario": usuario})
+                mensaje = f"{mensaje} {mensaje_bloqueo(hasta)}"
         return exito, mensaje, registrado
 
     def login_admin(self, usuario: str, password: str, cliente: Optional[Dict] = None) -> Tuple[bool, str]:
-        """Verifica las credenciales del administrador y guarda el intento."""
+        """Verifica las credenciales del administrador y guarda el intento (bloqueo más estricto)."""
+        hasta = self._bloqueo(usuario, es_admin=True)
+        if hasta:
+            self.sesiones.registrar_intento(usuario, False, cliente, es_admin=True, bloqueado=True)
+            return False, mensaje_bloqueo(hasta, es_admin=True)
         exito, mensaje = verificar_admin(usuario, password)
         if exito or "incorrectas" in mensaje:
             self.sesiones.registrar_intento(usuario, exito, cliente, es_admin=True)
+        if not exito and "incorrectas" in mensaje:
+            hasta = self._bloqueo(usuario, es_admin=True)
+            if hasta:
+                mensaje = f"{mensaje} {mensaje_bloqueo(hasta, es_admin=True)}"
         if exito:
             cliente = cliente or {}
             BitacoraAdmin().registrar("inicio_sesion", {k: cliente.get(k) for k in ("navegador", "sistema", "dispositivo")},

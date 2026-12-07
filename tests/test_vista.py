@@ -226,3 +226,10 @@ def test_panel_admin_registra_fichas_y_exportaciones_en_la_bitacora(datos_admin)
         app = sin_errores(botones[-1].click().run())  # exportar la ficha
         registrar.assert_called_with("preparar_exportacion", {"usuario": "Keyla", "dias": 30}, "1.2.3.4")
     assert any("Consultó la ficha de «Keyla»" in str(df.value.values.tolist()) for df in app.dataframe)
+
+
+def test_panel_admin_muestra_alertas_de_seguridad(datos_admin):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    assert "alerta(s) de seguridad crítica(s)" in app.error[0].value
+    metricas = {m.label: m.value for m in app.metric}
+    assert int(metricas["Alertas de seguridad"]) >= 1

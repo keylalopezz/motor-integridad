@@ -17,3 +17,6 @@ databaseChangeLog:
   - include:
       file: changelog/005-bitacora-admin.sql
       relativeToChangelogFile: true
+  - include:
+      file: changelog/006-bloqueo-intentos.sql
+      relativeToChangelogFile: true

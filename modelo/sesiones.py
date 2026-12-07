@@ -7,14 +7,16 @@ Como en ``MetricasUso``, si las tablas aún no existen (migración pendiente) la
 funcionando: las escrituras se ignoran y se anotan en el log.
 """
 
-from datetime import datetime, timezone
-from typing import Dict, Optional
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Dict, List, Optional
 
 from .supabase_client import SupabaseClient
 from .registro_logs import obtener_logger
 
 log = obtener_logger("sesiones")
 
+_NOMBRE_SEGURO = re.compile(r"[A-Za-z0-9_.@-]{1,60}")
 _CAMPOS_CLIENTE = ("ip", "navegador", "sistema", "dispositivo", "idioma", "zona_horaria", "user_agent")
 
 
@@ -62,15 +64,39 @@ class RegistroSesiones:
             log.warning("No se pudo cerrar la sesión: %s", type(e).__name__)
 
     def registrar_intento(self, usuario: str, exito: bool, cliente: Optional[Dict] = None,
-                          es_admin: bool = False, origen: str = "web") -> None:
-        """Guarda un intento de inicio de sesión (el nombre tal como se escribió, aunque no exista)."""
+                          es_admin: bool = False, origen: str = "web", bloqueado: bool = False) -> None:
+        """Guarda un intento de inicio de sesión (el nombre tal como se escribió, aunque no exista).
+
+        ``bloqueado`` marca los intentos rechazados por un bloqueo temporal vigente.
+        """
         if not self.supabase:
             return
         cliente = cliente or {}
-        try:
-            self.supabase.table("intentos_login").insert({
-                "usuario": (usuario or "").strip()[:60] or "(vacío)", "exito": exito, "es_admin": es_admin,
+        fila = {"usuario": (usuario or "").strip()[:60] or "(vacío)", "exito": exito, "es_admin": es_admin,
                 "origen": origen, "ip": cliente.get("ip"), "navegador": cliente.get("navegador"),
-                "sistema": cliente.get("sistema")}).execute()
+                "sistema": cliente.get("sistema")}
+        if bloqueado:  # la columna llega con la migración 006: solo se envía cuando hace falta
+            fila["bloqueado"] = True
+        try:
+            self.supabase.table("intentos_login").insert(fila).execute()
         except Exception as e:
             log.warning("No se pudo registrar el intento de acceso: %s", type(e).__name__)
+
+    def intentos_recientes(self, usuario: str, minutos: int, es_admin: bool = False) -> List[Dict]:
+        """Intentos de la cuenta (sin distinguir mayúsculas) en los últimos ``minutos``.
+
+        Si no se pueden leer, devuelve ``[]``: una caída de la tabla no debe impedir el acceso.
+        """
+        usuario = (usuario or "").strip()
+        # Solo nombres válidos: "*" y "%" son comodines en ilike y abarcarían otras cuentas
+        if not self.supabase or not _NOMBRE_SEGURO.fullmatch(usuario):
+            return []
+        desde = (datetime.now(timezone.utc) - timedelta(minutes=minutos)).isoformat()
+        try:
+            consulta = (self.supabase.table("intentos_login").select("*")
+                        .ilike("usuario", usuario.replace("_", r"\_"))
+                        .eq("es_admin", es_admin).gte("creado_en", desde))
+            return consulta.order("creado_en").execute().data or []
+        except Exception as e:
+            log.warning("No se pudieron leer los intentos de acceso: %s", type(e).__name__)
+            return []
