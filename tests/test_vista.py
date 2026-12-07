@@ -135,3 +135,72 @@ def test_sesion_expira_por_inactividad(datos, supabase_simulado):
     assert "expiró" in app.warning[0].value
     insertados = [c.args[0] for c in supabase_simulado.table.return_value.insert.call_args_list]
     assert any(fila.get("accion") == "sesion_expirada" for fila in insertados)
+
+
+# --------------------------------------------------------------------------- panel de administrador
+
+def pagina_admin(**estado) -> AppTest:
+    app = AppTest.from_file(os.path.join(RUTAS, "7_Administrador.py"), default_timeout=60)
+    for clave, valor in estado.items():
+        app.session_state[clave] = valor
+    return app.run()
+
+
+@pytest.fixture
+def datos_admin(monkeypatch):
+    from tests.test_panel_admin import DATOS
+    monkeypatch.setattr(cache, "datos_admin", lambda dias: DATOS)
+    return DATOS
+
+
+def test_panel_admin_bloquea_a_usuarios_normales(datos_admin):
+    app = sin_errores(pagina_admin(logged_in=True, usuario="Keyla"))
+    assert "solo para el administrador" in app.error[0].value
+    assert not app.dataframe
+
+
+def test_panel_admin_muestra_usuarios_y_ficha(datos_admin):
+    app = sin_errores(pagina_admin(logged_in=True, es_admin=True))
+    metricas = {m.label: m.value for m in app.metric}
+    assert metricas["Usuarios registrados"] == "2"
+    assert metricas["Intentos fallidos"] == "2"
+    assert app.selectbox(key="admin_usuario_ficha").value == "Keyla"
+    assert len(app.dataframe) > 10  # resumen, perfil y secciones de la ficha
+
+
+def test_panel_admin_filtra_y_prepara_exportaciones(datos_admin):
+    app = pagina_admin(logged_in=True, es_admin=True)
+    app.text_input(key="admin_buscar").input("adrian")
+    app = sin_errores(app.run())
+    assert any("1 de 2 usuarios" in c.value for c in app.caption)
+    boton = next(b for b in app.button if b.label == "📦 Preparar Excel y PDF")
+    app = sin_errores(boton.click().run())
+    assert len(app.get("download_button")) == 2
+
+
+def test_login_tiene_pestana_de_administrador(monkeypatch):
+    from modelo import administrador
+    monkeypatch.setattr(administrador, "admin_configurado", lambda: True)
+    with patch("controlador.controlador_auth.ControladorAuth.login_admin", return_value=(True, "ok")):
+        app = AppTest.from_file(os.path.join(RAIZ, "vista", "login.py"), default_timeout=60).run()
+        assert any("Administrador" in t.label for t in app.tabs)
+        app.text_input(key="admin_usuario").input("admin")
+        app.text_input(key="admin_password").input("ClaveSegura2026")
+        app = sin_errores(next(b for b in app.button if "panel de administración" in b.label).click().run())
+    assert app.session_state["es_admin"] is True and app.session_state["usuario"] is None
+
+
+def test_app_registra_la_pagina_visitada(datos, supabase_simulado):
+    app = sin_errores(app_con_sesion())
+    insertados = [c.args[0] for c in supabase_simulado.table.return_value.insert.call_args_list]
+    assert {"usuario": "Keyla", "accion": "pagina", "detalle": {"pagina": "Dashboard"}} in insertados
+    assert app.session_state["pagina_actual"] == "Dashboard"
+
+
+def test_app_admin_solo_ve_el_panel(datos_admin, supabase_simulado):
+    app = AppTest.from_file(os.path.join(RAIZ, "vista", "app.py"), default_timeout=60)
+    app.session_state["logged_in"] = True
+    app.session_state["es_admin"] = True
+    app = sin_errores(app.run())
+    assert app.title[0].value == "🛡️ Panel de administración"
+    assert any("Solo lectura" in c.value for c in app.sidebar.caption)

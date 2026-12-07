@@ -1,0 +1,144 @@
+"""Panel de administrador: actividad de cada usuario (solo lectura) y exportación a Excel y PDF."""
+
+import json
+import os
+import sys
+
+import pandas as pd
+import streamlit as st
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from modelo import exportar_admin
+from modelo.panel_admin import SECCIONES, ficha_usuario, fecha_local, intentos_fallidos, resumen_usuarios
+from vista import cache
+
+if not st.session_state.get("es_admin"):
+    st.error("🔒 Esta página es solo para el administrador.")
+    st.stop()
+
+st.title("🛡️ Panel de administración")
+st.caption("Actividad de los usuarios en modo solo lectura. Las contraseñas y tokens nunca se muestran; "
+           "hosts y usuarios de base de datos aparecen parcialmente. Horas en hora de Perú (UTC-5).")
+
+PERIODOS = {"Últimos 7 días": 7, "Últimos 30 días": 30, "Últimos 90 días": 90, "Último año": 365}
+c1, c2 = st.columns([3, 1])
+periodo = c1.selectbox("Periodo de actividad", list(PERIODOS), index=1)
+dias = PERIODOS[periodo]
+c2.write("")
+if c2.button("🔄 Actualizar datos", width="stretch"):
+    cache.datos_admin.clear()
+    st.session_state.pop("admin_exportes", None)
+
+datos = cache.datos_admin(dias)
+for aviso in datos.get("avisos", []):
+    st.warning(f"⚠️ {aviso}")
+st.caption(f"Datos leídos el {fecha_local(datos.get('generado_en'))}. Se actualizan solos cada minuto.")
+
+resumen = resumen_usuarios(datos)
+intentos = intentos_fallidos(datos)
+
+m1, m2, m3, m4, m5 = st.columns(5)
+m1.metric("Usuarios registrados", len(resumen))
+m2.metric("En línea ahora", sum(1 for f in resumen if f["Estado"].startswith("🟢")))
+m3.metric("Sesiones en el periodo", len(datos.get("sesiones", [])))
+m4.metric("Escaneos en el periodo", sum(f["Escaneos"] for f in resumen))
+m5.metric("Intentos fallidos", len(intentos))
+
+
+def tabla(filas, alto="auto"):
+    """Muestra filas como tabla; los diccionarios (JSON Schema, dato afectado...) se ven como JSON."""
+    if not filas:
+        st.caption("Sin registros en el periodo.")
+        return
+    df = pd.DataFrame(filas).map(lambda v: json.dumps(v, ensure_ascii=False, default=str)
+                                 if isinstance(v, (dict, list)) else v)
+    st.dataframe(df, width="stretch", hide_index=True, height=alto)
+
+
+def exportaciones(clave: str, nombre: str, generar_excel, generar_pdf) -> None:
+    """Genera los archivos solo cuando se piden (el PDF puede tardar) y ofrece su descarga."""
+    preparados = st.session_state.setdefault("admin_exportes", {})
+    if clave not in preparados:
+        if st.button("📦 Preparar Excel y PDF", key=f"preparar_{clave}"):
+            with st.spinner("Generando los archivos..."):
+                preparados[clave] = (generar_excel(), generar_pdf())
+            st.rerun()
+        return
+    excel, pdf = preparados[clave]
+    b1, b2 = st.columns(2)
+    b1.download_button("📊 Descargar Excel", data=excel, file_name=f"{nombre}.xlsx", mime=exportar_admin.MIME_XLSX,
+                       width="stretch", key=f"xlsx_{clave}")
+    b2.download_button("📄 Descargar PDF", data=pdf, file_name=f"{nombre}.pdf", mime=exportar_admin.MIME_PDF,
+                       width="stretch", key=f"pdf_{clave}")
+
+
+tab_usuarios, tab_ficha, tab_seguridad = st.tabs(["👥 Usuarios", "🔎 Ficha de usuario", "🔐 Intentos fallidos"])
+
+with tab_usuarios:
+    f1, f2, f3 = st.columns([2, 1, 1])
+    buscar = f1.text_input("Buscar usuario, IP, navegador o motor", key="admin_buscar")
+    estado = f2.selectbox("Estado", ["Todos", "En línea", "Desconectados"], key="admin_estado")
+    solo_alertas = f3.checkbox("Solo con fallos o errores", key="admin_alertas")
+    filas = resumen
+    if buscar:
+        texto = buscar.lower()
+        filas = [f for f in filas if any(texto in str(v).lower() for v in f.values())]
+    if estado != "Todos":
+        filas = [f for f in filas if f["Estado"].startswith("🟢") == (estado == "En línea")]
+    if solo_alertas:
+        filas = [f for f in filas if f["Intentos fallidos"] or f["Errores"]]
+    st.caption(f"{len(filas)} de {len(resumen)} usuarios")
+    tabla(filas)
+
+    st.markdown("#### Exportar resumen general")
+    exportaciones(f"resumen_{dias}_{datos.get('generado_en')}", f"resumen_usuarios_{dias}d",
+                  lambda: exportar_admin.excel_resumen(datos, resumen, intentos),
+                  lambda: exportar_admin.pdf_resumen(datos, resumen, intentos))
+
+with tab_ficha:
+    nombres = [f["Usuario"] for f in resumen]
+    if not nombres:
+        st.info("Todavía no hay usuarios registrados.")
+    else:
+        usuario = st.selectbox("Usuario", nombres, key="admin_usuario_ficha")
+        ficha = ficha_usuario(datos, usuario)
+        perfil = ficha["perfil"]
+
+        p1, p2, p3, p4 = st.columns(4)
+        p1.metric("Estado", perfil["Estado"])
+        p2.metric("Tiempo total de uso", perfil["Tiempo total de uso"])
+        p3.metric("Días activos", perfil["Días activos"])
+        p4.metric("Sesiones", perfil["Sesiones en el periodo"])
+        with st.expander("👤 Perfil completo", expanded=True):
+            tabla([{"Dato": k, "Valor": str(v)} for k, v in perfil.items()])
+
+        grupos = {
+            "🕑 Sesiones y navegación": ["sesiones", "paginas"],
+            "☁️ Conexiones": ["conexiones", "historial_conexiones", "exploraciones"],
+            "⚡ Reglas": ["reglas", "reglas_eliminadas"],
+            "🚀 Validaciones y escaneos": ["validaciones", "escaneos", "anomalias"],
+            "📄 Reportes y CLI": ["reportes", "cli"],
+            "🚨 Errores y seguridad": ["errores", "intentos_fallidos", "cambios_ip"],
+            "🧭 Línea de tiempo": ["linea_tiempo"],
+        }
+        for pestaña, claves in zip(st.tabs(list(grupos)), grupos.values()):
+            with pestaña:
+                for clave in claves:
+                    filas = ficha[clave]
+                    st.markdown(f"##### {SECCIONES[clave]} ({len(filas)})")
+                    if clave == "linea_tiempo" and filas:
+                        tipos = sorted({f["Tipo"] for f in filas})
+                        elegidos = st.multiselect("Filtrar por tipo", tipos, key="admin_tipos_linea")
+                        filtro = st.text_input("Buscar en la descripción", key="admin_buscar_linea")
+                        filas = [f for f in filas if (not elegidos or f["Tipo"] in elegidos)
+                                 and (not filtro or filtro.lower() in f["Descripción"].lower())]
+                    tabla(filas, alto=400 if len(filas) > 12 else "auto")
+
+        st.markdown(f"#### Exportar la ficha de {usuario}")
+        exportaciones(f"ficha_{usuario}_{dias}_{datos.get('generado_en')}", f"ficha_{usuario}_{dias}d",
+                      lambda: exportar_admin.excel_ficha(ficha, dias),
+                      lambda: exportar_admin.pdf_ficha(ficha, dias))
+
+with tab_seguridad:
+    st.caption("Intentos de acceso fallidos de usuarios y del administrador en el periodo (más recientes primero).")
+    tabla(intentos, alto=400 if len(intentos) > 12 else "auto")

@@ -17,6 +17,7 @@ from controlador.controlador_reglas import ControladorReglas
 from controlador.controlador_reporte import ControladorReporte
 from modelo.gestor_conexiones import GestorConexiones
 from modelo.metricas_uso import MetricasUso
+from modelo.panel_admin import PanelAdmin
 
 TTL = 60
 
@@ -56,6 +57,12 @@ def eventos(usuario: str, dias: int, todos: bool) -> Optional[List[Dict]]:
 def historial(usuario: str, accion: str, limite: int = 20) -> List[Dict]:
     """Últimos eventos ``accion`` del usuario con su detalle."""
     return MetricasUso(usuario).obtener_historial(accion, limite)
+
+
+@st.cache_data(ttl=TTL, show_spinner="Cargando la actividad de los usuarios...")
+def datos_admin(dias: int) -> Dict:
+    """Actividad de todos los usuarios para el panel de administrador (solo se llama con sesión de admin)."""
+    return PanelAdmin().cargar(dias)
 
 
 def invalidar() -> None:
