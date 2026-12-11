@@ -17,6 +17,7 @@ consistencia) sobre bases de datos NoSQL heterogéneas: **MongoDB Atlas**, **Red
 | Aplicación desplegada | <https://motor-integridad.streamlit.app/> |
 | Manual técnico, diagramas y API | <https://keylalopezz.github.io/motor-integridad/> |
 | Repositorio de despliegue | <https://github.com/keylalopezz/motor-integridad> |
+| Evidencia de uso | Videos de clientes en [Google Drive](https://drive.google.com/drive/folders/1yJxvvEUp0lCrV_BNQXPvFqr8i72_AzH8) |
 | Curso | SI783 Base de Datos II · Universidad Privada de Tacna |
 | Docente | Ing. Patrick José Cuadros Quiroga |
 | Integrantes | Keyla Noelia Lopez Ojeda (2023078690) · Adrian Fabricio Salas Acuña (2021069829) |

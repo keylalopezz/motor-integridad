@@ -103,6 +103,9 @@ Los informes del proyecto (Semana 1, FD01 Factibilidad, FD02 Visión, FD03 SRS, 
 Diccionario de Datos y Estándar de Programación) están en `docs/informes/` en formato Word y PDF; las
 versiones de la Unidad 1 se conservan en `docs/informes/unidad1/`.
 
+**Evidencia de uso:** videos de clientes usando la aplicación en
+[Google Drive](https://drive.google.com/drive/folders/1yJxvvEUp0lCrV_BNQXPvFqr8i72_AzH8).
+
 ## Uso del Sistema
 
 1. **Autenticación**: Inicia sesión en la aplicación web.
