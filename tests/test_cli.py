@@ -141,7 +141,7 @@ def test_ayuda_y_version(capsys):
     assert correr(capsys, )[0] == cli.ERROR_USO
     with pytest.raises(SystemExit) as salida:
         cli.main(["--version"])
-    assert salida.value.code == 0 and "motor 2.0.0" in capsys.readouterr().out
+    assert salida.value.code == 0 and "motor 3.0.0" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         cli.main(["demo", "--help"])
     assert "conjunto de prueba" in capsys.readouterr().out

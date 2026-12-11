@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "motor-integridad"
-version = "2.0.0"
+version = "3.0.0"
 description = "Motor de Integridad Multibase NoSQL: reglas de esquema, unicidad, integridad referencial y consistencia sobre MongoDB, Redis y Cassandra"
 readme = "README_APP.md"
 requires-python = ">=3.10"

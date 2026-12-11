@@ -6,8 +6,9 @@ No vive en ``usuarios_sistema``: sus credenciales se definen en los secretos de 
 - ``ADMIN_USUARIO``: nombre de la cuenta;
 - ``ADMIN_PASSWORD_HASH``: hash bcrypt de la contraseña (``python scripts/hash_admin.py``).
 
-El administrador solo lee: ve la actividad de los usuarios y exporta informes, sin poder
-modificar sus datos.
+El administrador ve la actividad de los usuarios, exporta informes y gestiona las cuentas
+(eliminarlas o restablecer su contraseña, ver ``gestion_usuarios``). Nunca ve sus contraseñas
+ni el contenido de sus bases de datos.
 """
 
 import hmac
