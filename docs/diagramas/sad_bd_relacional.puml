@@ -10,6 +10,8 @@ entity "usuarios_sistema" as us {
   * password_hash : text
   creado_en : timestamptz
   ultimo_acceso : timestamptz
+  privacidad_aceptada_en : timestamptz
+  privacidad_version : text
 }
 entity "reglas" as r {
   * id : uuid <<PK>>
@@ -50,12 +52,48 @@ entity "eventos_uso" as e {
   detalle : jsonb (duración, origen web/cli)
   creado_en : timestamptz <<índice>>
 }
+entity "sesiones_usuario" as s {
+  * id : uuid <<PK>>
+  --
+  usuario : text <<FK>>
+  * origen : text
+  ip, navegador, sistema : text
+  dispositivo, idioma : text
+  inicio, ultima_actividad : timestamptz
+  fin : timestamptz
+  motivo_cierre : text
+}
+entity "intentos_login" as il {
+  * id : bigint <<PK>>
+  --
+  * usuario : text (escrito)
+  * exito : boolean
+  * es_admin : boolean
+  * bloqueado : boolean
+  origen, ip, navegador : text
+  creado_en : timestamptz <<índice>>
+}
+entity "bitacora_admin" as b {
+  * id : bigint <<PK>>
+  --
+  * administrador : text
+  * accion : text
+  detalle : jsonb
+  ip : text
+  creado_en : timestamptz <<índice>>
+}
+us ||--o{ s : abre
 us ||--o{ r : define
 us ||--o{ a : audita
 r ||--o{ a : genera
 us ||--o{ c : configura
 us ||--o{ e : registra
+c -[hidden]down- il
+il -[hidden]down- b
+e -[hidden]down- s
 note bottom of a : ON DELETE CASCADE desde reglas;\níndice (usuario, regla_id)
-note bottom of c : RLS activado en las cinco tablas;\nmotor = mongodb · redis · cassandra · github
+note bottom of c : RLS activado en las ocho tablas;\nmotor = mongodb · redis · cassandra · github
 note bottom of e : Telemetría: login, logout, sesión expirada,\nescaneos, validaciones, reportes PDF/Excel e Issues
+note bottom of il : Sin clave foránea: se conserva\naunque se elimine la cuenta
+note bottom of b : Solo inserción y lectura\ndesde la aplicación
 @enduml

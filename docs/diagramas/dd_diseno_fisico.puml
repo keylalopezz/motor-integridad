@@ -12,6 +12,8 @@ entity "usuarios_sistema" as us {
   * password_hash : text <<NOT NULL>>
   creado_en : timestamptz = now()
   ultimo_acceso : timestamptz = now()
+  privacidad_aceptada_en : timestamptz
+  privacidad_version : text
   ..
   RLS activado
 }
@@ -60,11 +62,63 @@ entity "eventos_uso" as e {
   detalle : jsonb = '{}'
   creado_en : timestamptz = now()
   ..
-  idx_eventos_uso_fecha (creado_en) · RLS activado
+  idx_eventos_uso_fecha (creado_en)
+  idx_eventos_uso_usuario (usuario, creado_en) · RLS activado
+}
+entity "sesiones_usuario" as s {
+  * id : uuid <<PK>> = gen_random_uuid()
+  --
+  usuario : text <<FK>> ON DELETE CASCADE
+  * origen : text = 'web'
+  ip : text
+  navegador : text
+  sistema : text
+  dispositivo : text
+  idioma : text
+  zona_horaria : text
+  user_agent : text
+  inicio : timestamptz = now()
+  ultima_actividad : timestamptz = now()
+  fin : timestamptz
+  motivo_cierre : text
+  ..
+  idx_sesiones_usuario (usuario, inicio) · RLS activado
+}
+entity "intentos_login" as il {
+  * id : bigint <<PK>> GENERATED ALWAYS AS IDENTITY
+  --
+  * usuario : text (sin FK)
+  * exito : boolean
+  * es_admin : boolean = false
+  * origen : text = 'web'
+  ip : text
+  navegador : text
+  sistema : text
+  * bloqueado : boolean = false
+  creado_en : timestamptz = now()
+  ..
+  idx_intentos_login (usuario, creado_en) · RLS activado
+}
+entity "bitacora_admin" as b {
+  * id : bigint <<PK>> GENERATED ALWAYS AS IDENTITY
+  --
+  * administrador : text
+  * accion : text
+  detalle : jsonb = '{}'
+  ip : text
+  creado_en : timestamptz = now()
+  ..
+  idx_bitacora_admin_fecha (creado_en) · RLS activado
 }
 us ||--o{ r : "usuario"
 us ||--o{ a : "usuario"
 r ||--o{ a : "regla_id"
 us ||--o{ c : "usuario"
 us ||--o{ e : "usuario"
+us ||--o{ s : "usuario"
+c -[hidden]down- il
+il -[hidden]down- b
+e -[hidden]down- s
+note bottom of il : Sin clave foránea: se conserva\nal eliminar la cuenta
+note bottom of b : Solo inserción y lectura\ndesde la aplicación
 @enduml

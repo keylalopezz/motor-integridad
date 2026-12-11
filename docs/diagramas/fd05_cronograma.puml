@@ -31,4 +31,9 @@ ganttDiagram {
 -- Transición --
 [Despliegue, pruebas de aceptación y documentación final] as [T5] starts at [I4]'s end and lasts 7 days
 [Capacitación y entrega a CloudNexus] as [T6] starts at [T5]'s end and lasts 7 days
+
+-- Evolución y validación --
+[Iteración 5: panel de administración, seguridad y privacidad] as [I5] starts 2026-11-30 and lasts 10 days
+[Versión v3.0.0] happens 2026-12-09
+[Videos de usuarios e informes finales] as [T7] starts 2026-12-08 and lasts 6 days
 @endgantt
