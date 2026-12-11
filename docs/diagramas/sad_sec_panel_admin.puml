@@ -1,0 +1,37 @@
+@startuml
+!include estilo.iuml
+skinparam maxMessageSize 160
+title Secuencia: carga del panel de administración y alertas de seguridad
+actor "Administrador" as AD
+participant "7_Administrador.py\n(Streamlit)" as UI
+participant "vista.cache\n(datos_admin)" as CA
+participant "PanelAdmin" as PA
+participant "enmascarar" as EN
+participant "alertas /\ndashboard_admin" as AL
+participant "BitacoraAdmin" as BI
+database "Supabase" as SB
+
+AD -> UI : abrir sección y elegir periodo
+UI -> UI : comprobar sesión de administrador (15 min)
+UI -> CA : datos_admin(días)
+alt sin caché vigente
+  CA -> PA : cargar(días)
+  PA -> SB : usuarios, sesiones, eventos_uso,\nintentos_login, reglas, auditoría
+  PA -> SB : conexiones_motores (config cifrada)
+  PA -> EN : resumen_conexion(motor, config)
+  EN --> PA : datos sin contraseñas ni tokens
+  PA --> CA : datos del periodo
+end
+CA --> UI : datos
+alt sección Alertas de seguridad
+  UI -> AL : generar_alertas(datos)
+  AL --> UI : alertas ordenadas por nivel y fecha
+else sección Dashboard global
+  UI -> AL : dashboard_global(datos)
+  AL --> UI : indicadores y series
+else sección Ficha de usuario
+  UI -> BI : registrar("ver_ficha", usuario, días)
+  BI -> SB : insertar en bitacora_admin
+end
+UI --> AD : tablas y gráficos
+@enduml

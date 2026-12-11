@@ -1,7 +1,7 @@
 @startuml
 !include estilo.iuml
 skinparam maxMessageSize 150
-title Secuencia: exportar a Excel y crear Issue desde la página Reportes
+title Secuencia: exportar a Excel y publicar el Issue del usuario desde la página Reportes
 actor "Analista de\ncalidad" as U
 participant "6_Reportes.py\n(Streamlit)" as UI
 participant "vista.cache +\ncontrolador_reporte" as CR
@@ -21,14 +21,20 @@ U -> UI : clic «Descargar Excel»
 UI -> XLS : generar_excel(violaciones, usuario)
 XLS --> UI : bytes .xlsx
 UI --> U : descarga del archivo
-U -> UI : clic «Crear Issue en GitHub»
+U -> UI : clic «Publicar en Issue»
 UI -> GHI : configuracion_github(usuario)
 GHI -> SB : leer integración «github» en conexiones_motores
 SB --> GHI : token y repo cifrados (se descifran con Fernet)
 alt integración configurada
-  GHI -> GH : POST /repos/{repo}/issues
-  GH --> GHI : 201 Created
-  GHI --> UI : enlace al Issue
+  GHI -> GH : buscar Issue abierto con la marca del usuario
+  alt sin Issue abierto
+    GHI -> GH : POST /repos/{repo}/issues (crear)
+  else Issue abierto y hay anomalías
+    GHI -> GH : PATCH cuerpo + comentario «Nuevo escaneo»
+  else Issue abierto y sin anomalías
+    GHI -> GH : comentario y PATCH state=closed
+  end
+  GHI --> UI : acción (creado, actualizado o cerrado) y enlace
   UI --> U : mensaje de éxito con enlace
 else sin token o sin permisos
   GHI --> UI : ErrorGitHub con mensaje claro

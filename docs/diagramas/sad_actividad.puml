@@ -4,9 +4,24 @@
 start
 :Iniciar sesión;
 |Sistema|
+if (¿Cuenta bloqueada?) then (sí)
+  |Usuario|
+  :Ver minutos restantes;
+  stop
+endif
+|Sistema|
+:Registrar el intento;
 if (¿Credenciales válidas?) then (no)
   |Usuario|
-  :Ver error;
+  :Ver error genérico;
+  stop
+endif
+|Sistema|
+if (¿Es el administrador?) then (sí)
+  :Abrir el panel de administración;
+  |Administrador|
+  :Revisar alertas, usuarios\ny salud de la plataforma;
+  :Gestionar cuentas si se solicita\n(queda en la bitácora);
   stop
 endif
 |Sistema|
@@ -34,9 +49,9 @@ end fork
 |Usuario|
 :Consultar dashboard y monitor;
 :Revisar reporte de anomalías;
-if (¿Exportar?) then (sí)
+if (¿Exportar o publicar?) then (sí)
   |Sistema|
-  :Generar PDF;
+  :Generar PDF o Excel\no actualizar el Issue;
 endif
 |Usuario|
 :Corregir los datos en los motores;

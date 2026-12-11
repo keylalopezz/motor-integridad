@@ -5,7 +5,9 @@ skinparam linetype ortho
 package "Capa de Presentación (vista)" as V {
   package "Acceso" as V1 {
   }
-  package "Rutas" as V2 {
+  package "Rutas del usuario" as V2 {
+  }
+  package "Panel de administración" as V3 {
   }
 }
 package "Capa de Control (controlador)" as C {
@@ -29,6 +31,12 @@ package "Capa de Negocio (modelo)" as M {
   }
   package "Gestión de conexiones" as M5 {
   }
+  package "Seguridad del acceso\n(bloqueo, sesiones, privacidad)" as M6 {
+  }
+  package "Administración\n(panel, alertas, salud,\nbitácora, gestión)" as M7 {
+  }
+  package "Integraciones\n(Excel, GitHub)" as M8 {
+  }
 }
 package "Capa de Integración (adaptadores)" as A {
   package "Interfaz Adaptador" as A0 {
@@ -45,6 +53,8 @@ package "Servicios externos" as X {
   }
   package "MongoDB Atlas · Upstash · Astra" as X2 {
   }
+  package "GitHub (API REST)" as X3 {
+  }
 }
 V ..> C
 C ..> M
@@ -53,6 +63,10 @@ M5 ..> X1
 M1 ..> X1
 M2 ..> X1
 M4 ..> X1
+M6 ..> X1
+M7 ..> X1
+M8 ..> X3
+V3 ..> M7
 A1 ..> X2
 A2 ..> X2
 A3 ..> X2

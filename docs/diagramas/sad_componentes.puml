@@ -6,7 +6,14 @@ component "Interfaz web\n[Streamlit]" as UI
 component "CLI motor\n[argparse]" as CLI
 component "Caché de consultas\n[st.cache_data, 60 s]" as CAC
 component "Controladores" as CT
-component "Servicio de autenticación\n(sesión 30 min)" as AU
+component "Servicio de autenticación\n(sesión 30 min; admin 15 min)" as AU
+component "Bloqueo temporal\ne intentos de acceso" as BL
+component "Política de privacidad\n(Ley 29733)" as PP
+component "Panel de administración\n[7_Administrador.py]" as PAN
+component "Servicios de administración\n(métricas, alertas, salud)" as ADM
+component "Gestión de cuentas\ny bitácora" as GU
+component "Exportador del panel\n[openpyxl · fpdf2]" as EXA
+component "Enmascarado de\ncredenciales" as ENM
 component "Motor de reglas" as MR
 component "Validador previo" as VA
 component "Verificador por lotes" as VB
@@ -29,6 +36,16 @@ database "MongoDB Atlas" as MDB
 database "Upstash Redis" as RDB
 database "DataStax Astra" as CDB
 UI --> CAC
+UI --> PP
+PAN --> ADM
+PAN --> GU
+PAN --> EXA
+ADM --> ENM
+AU --> BL
+BL --> ISB
+ADM --> ISB
+GU --> ISB
+PP --> ISB
 CAC --> CT
 UI --> PDF
 UI --> XLS

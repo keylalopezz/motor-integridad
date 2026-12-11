@@ -7,6 +7,7 @@ package "motor-integridad" {
     file "app.py" as app
     file "login.py" as login
     file "cache.py" as cache
+    file "cliente.py"
     package "rutas" {
       file "0_Conexiones.py"
       file "1_Reglas.py"
@@ -15,6 +16,7 @@ package "motor-integridad" {
       file "4_Comunidad.py"
       file "5_Monitor.py"
       file "6_Reportes.py"
+      file "7_Administrador.py"
     }
   }
   package "motor_cli" {
@@ -38,6 +40,21 @@ package "motor-integridad" {
     file "metricas_uso.py"
     file "registro_logs.py"
     file "descripcion_anomalias.py"
+    package "administración (Unidad 3)" as adm {
+      file "administrador.py"
+      file "bloqueo.py"
+      file "sesiones.py"
+      file "panel_admin.py"
+      file "dashboard_admin.py"
+      file "alertas.py"
+      file "salud.py"
+      file "gestion_usuarios.py"
+      file "bitacora_admin.py"
+      file "exportar_admin.py"
+      file "enmascarar.py"
+      file "politica_privacidad.py"
+      file "estadisticas_comunidad.py"
+    }
     package "adaptadores" {
       file "base.py"
       file "mongo_adapter.py"
@@ -54,6 +71,8 @@ package "motor-integridad" {
     file "mantener_activo.py"
     file "generar_readme.py"
     file "respaldo.py"
+    file "hash_admin.py"
+    file "generar_documentacion.py"
   }
   package "tests" {
     file "test_autenticacion.py"
@@ -64,6 +83,19 @@ package "motor-integridad" {
     file "test_registro_logs.py"
     file "test_vista.py"
     file "test_mantener_activo.py"
+    file "test_panel_admin.py"
+    file "test_seguridad.py"
+    file "test_gestion_usuarios.py"
+    file "test_salud.py"
+    file "test_comunidad.py"
+    file "test_metricas_uso.py"
+  }
+  package "liquibase" {
+    file "db.changelog-master.yaml"
+    file "changelog/001 a 007 .sql"
+  }
+  package "infra" {
+    file "main.tf · variables.tf · outputs.tf"
   }
   file "pyproject.toml"
   file "requirements.txt"

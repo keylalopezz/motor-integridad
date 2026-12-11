@@ -1,0 +1,100 @@
+@startuml
+!include estilo.iuml
+!pragma layout smetana
+hide circle
+skinparam linetype ortho
+package "modelo (Unidad 3)" {
+  class administrador <<módulo>> {
+    NOMBRES_RESERVADOS
+    + admin_configurado() : bool
+    + es_cuenta_admin(usuario) : bool
+    + nombre_reservado(usuario) : bool
+    + verificar_admin(usuario, password) : bool
+  }
+  class bloqueo <<módulo>> {
+    + politica(es_admin) : (intentos, minutos)
+    + bloqueado_hasta(intentos, max, minutos) : fecha
+    + mensaje_bloqueo(hasta) : str
+  }
+  class politica_privacidad <<módulo>> {
+    VERSION = "1.1 (07/12/2026)"
+    + texto() : str
+    + contacto() : str
+  }
+  class PanelAdmin {
+    - supabase : Client
+    + cargar(dias) : dict
+  }
+  class panel_admin <<módulo>> {
+    + resumen_usuarios(datos) : list
+    + ficha_usuario(datos, usuario) : dict
+    + intentos_fallidos(datos) : list
+    + cambios_de_ip(sesiones) : list
+  }
+  class dashboard_admin <<módulo>> {
+    + dashboard_global(datos) : dict
+  }
+  class alertas <<módulo>> {
+    IP_FALLOS = 5
+    INEXISTENTES = 3
+    FALLOS_PREVIOS = 3
+    + generar_alertas(datos) : list
+  }
+  class salud <<módulo>> {
+    + por_motor(eventos) : list
+    + rendimiento(eventos) : dict
+    + resumen_salud(datos, logs) : dict
+  }
+  class GestionUsuarios {
+    + eliminar(id) : (bool, str, str)
+    + restablecer_password(id) : (bool, str, str, str)
+  }
+  class BitacoraAdmin {
+    - administrador : str
+    + registrar(accion, detalle, ip)
+    + obtener(dias) : list
+  }
+  class exportar_admin <<módulo>> {
+    + excel_resumen(...) : bytes
+    + excel_ficha(...) : bytes
+    + pdf_resumen(...) : bytes
+    + pdf_ficha(...) : bytes
+  }
+  class enmascarar <<módulo>> {
+    + enmascarar_host(host) : str
+    + limpiar_uri(uri) : str
+    + resumen_conexion(motor, config) : dict
+  }
+  class IntegracionGitHub {
+    + buscar_issue_abierto(marca) : dict
+    + publicar_reporte(usuario, ...) : dict
+  }
+}
+class ControladorAuth {
+  + ingresar(usuario, password, cliente)
+  + login(...) / login_admin(...)
+  + cerrar_sesion(usuario, motivo)
+}
+class Autenticacion {
+  + registrar_usuario(usuario, password, acepta_privacidad)
+  + verificar_login(usuario, password)
+}
+Autenticacion ..> administrador : nombres reservados
+Autenticacion ..> politica_privacidad : versión aceptada
+ControladorAuth ..> bloqueo : bloqueado_hasta()
+ControladorAuth ..> Autenticacion
+panel_admin ..> PanelAdmin
+dashboard_admin ..> panel_admin
+alertas ..> bloqueo
+PanelAdmin ..> enmascarar
+exportar_admin ..> panel_admin
+note bottom of GestionUsuarios
+  La vista del panel registra cada
+  acción en BitacoraAdmin.
+end note
+GestionUsuarios -[hidden]down- BitacoraAdmin
+BitacoraAdmin -[hidden]down- IntegracionGitHub
+salud -[hidden]down- exportar_admin
+alertas -[hidden]down- dashboard_admin
+administrador -[hidden]down- politica_privacidad
+@enduml

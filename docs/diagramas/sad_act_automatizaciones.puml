@@ -1,31 +1,58 @@
 @startuml
 !include estilo.iuml
-title Actividad: automatizaciones de GitHub Actions agregadas en la Unidad 2
-|GitHub Actions|
+title Actividad: automatizaciones de GitHub (unidades 2 y 3)
 start
 fork
-  :Push a main, lunes 08:00\no ejecución manual\n(integraciones.yml);
-  :Instalar la CLI con pip\n(pyproject.toml → comando motor);
-  :motor validar contra\nJSON Schema de ejemplo;
-  :motor demo --excel\n(7 violaciones de referencia);
-  |API GitHub|
-  :motor demo --github-issue\n→ crear Issue con las anomalías;
-  |GitHub Actions|
-  if (¿Hay secretos MOTOR_USUARIO\ny MOTOR_PASSWORD?) then (sí)
-    :motor escanear --excel\n(escaneo real de la cuenta);
-  else (no)
-  endif
-  :Resumen en la ejecución y\nartefacto reportes-integraciones;
+  :integraciones.yml
+  push a main o lunes 08:00;
+  :Instalar la CLI con pip
+  y validar con JSON Schema;
+  :motor demo --excel
+  (7 violaciones);
+  :Crear, actualizar o cerrar
+  el Issue del usuario;
 fork again
-  :Cada 4 horas\n(mantener-activo.yml);
-  :python scripts/mantener_activo.py;
-  |Servicios|
-  :Consultar Supabase, MongoDB,\nRedis, Cassandra y la app;
-  |GitHub Actions|
+  :mantener-activo.yml
+  cada 4 horas;
+  :Consultar Supabase, MongoDB,
+  Redis, Cassandra y la app;
   if (¿Algún servicio falló?) then (sí)
-    :Marcar el job en rojo\ncon el detalle;
+    :Abrir o actualizar el
+    Issue servicio-caido
+    (correo al dueño);
+  else (no)
+    :Cerrar el Issue
+    si estaba abierto;
+  endif
+fork again
+  :liquibase.yml
+  push en liquibase/;
+  :Probar los changelogs
+  001–007 en un
+  PostgreSQL temporal;
+  if (¿Secretos LIQUIBASE_*?) then (sí)
+    :Aplicar en Supabase;
   else (no)
   endif
+fork again
+  :documentacion.yml
+  push a main;
+  :Ejecutar pytest
+  (182 pruebas);
+  :Publicar la documentación
+  en GitHub Pages;
+fork again
+  :release.yml
+  etiqueta v*;
+  :Publicar la versión
+  con sus notas (v3.0.0);
+fork again
+  :Dependabot
+  lunes 08:00;
+  :Revisar dependencias pip
+  y acciones de GitHub;
+  :Abrir un pull request
+  agrupado por ecosistema;
 end fork
 stop
 @enduml

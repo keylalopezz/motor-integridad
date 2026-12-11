@@ -3,27 +3,33 @@
 !pragma layout elk
 skinparam linetype ortho
 node "Equipo del usuario" as PC {
-  artifact "Navegador web\n(Chrome / Edge / Firefox)" as NAV
+  artifact "Navegador web\n(usuarios y administrador)" as NAV
   artifact "CLI motor\n(pip install .)" as CLI
 }
 cloud "GitHub" as GH {
   artifact "Repositorio\nkeylalopezz/motor-integridad" as REPO
   node "GitHub Actions" as GA {
-    artifact "integraciones.yml\n(CLI → Issue)" as WFI
-    artifact "mantener-activo.yml\n(cada 4 h)" as WFM
+    artifact "integraciones.yml\n(CLI → Issue por usuario)" as WFI
+    artifact "mantener-activo.yml\n(cada 4 h · aviso por Issue)" as WFM
+    artifact "liquibase.yml\n(changelogs 001–007)" as WFL
+    artifact "documentacion · readme · release\nrespaldo · infraestructura" as WFO
+  }
+  node "Dependabot" as DEP {
+    artifact "dependencias pip y\nacciones (semanal)" as DPD
   }
   artifact "API REST\n(Issues)" as GHAPI
+  artifact "GitHub Pages\n(documentación pdoc)" as PAGES
 }
 node "Streamlit Community Cloud" as SCC <<PaaS>> {
   node "Contenedor Linux · Python 3.12" as CONT {
     artifact "vista/app.py\n(Streamlit)" as APP
     artifact "controlador/ y modelo/\n(+ integraciones)" as LOG
-    artifact "Secrets\nSUPABASE_URL · SUPABASE_KEY\nENCRYPTION_KEY" as SEC
+    artifact "Secrets\nSUPABASE_URL · SUPABASE_KEY · ENCRYPTION_KEY\nADMIN_USUARIO · ADMIN_PASSWORD_HASH\nPRIVACIDAD_CONTACTO" as SEC
     artifact "logs/motor.log\n(rotativo)" as LF
   }
 }
 node "Supabase (AWS)" as SUP <<DBaaS>> {
-  database "PostgreSQL\nusuarios · reglas · auditoría\nconexiones · eventos_uso" as PG
+  database "PostgreSQL\nusuarios · reglas · auditoría · conexiones\neventos_uso · sesiones · intentos · bitácora" as PG
 }
 node "MongoDB Atlas" as ATL <<DBaaS>> {
   database "Clúster M0\nbase tienda" as MDB
@@ -47,4 +53,8 @@ WFI --> GHAPI : GITHUB_TOKEN
 WFI --> PG
 WFM --> SUP : ping
 WFM --> APP : ping
+WFM --> GHAPI : Issue servicio-caido
+WFL --> PG : migraciones
+DPD --> REPO : pull requests
+WFO --> PAGES : publica
 @enduml

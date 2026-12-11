@@ -1,6 +1,6 @@
 @startuml
 !include estilo.iuml
-title Secuencia: control de sesión con expiración por inactividad
+title Secuencia: control de sesión con expiración por inactividad (usuario 30 min, administrador 15 min)
 actor "Usuario" as U
 participant "vista/app.py" as APP
 participant "login.py" as LG
@@ -13,15 +13,17 @@ LG -> AU : iniciar_sesion()
 AU -> SB : validar (bcrypt)
 SB --> AU : ok
 AU -> LOG : info «login»
+AU -> SB : insertar en sesiones_usuario (IP, navegador)
 AU --> LG : sesión creada
 LG -> APP : guardar ultima_actividad = ahora
 loop cada interacción
   U -> APP : acción en cualquier página
-  alt ahora - ultima_actividad <= SESION_MINUTOS (30)
+  alt ahora - ultima_actividad <= límite (30; administrador 15)
     APP -> APP : ultima_actividad = ahora
     APP --> U : página solicitada
-  else inactividad mayor a 30 min
+  else inactividad mayor al límite
     APP -> LOG : info «sesión expirada»
+    APP -> SB : cerrar sesión (motivo: expirada)
     APP -> AU : cerrar_sesion()
     APP --> U : vuelve al login con aviso
   end
