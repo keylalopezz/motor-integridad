@@ -35,6 +35,7 @@ rectangle "Motor de Integridad Multibase NoSQL" {
   usecase "CU17 Operar el motor\ndesde la CLI" as CU17
   usecase "CU18 Consultar historial\nde escaneos" as CU18
   usecase "CU19 Consultar logs\nde actividad" as CU19
+  usecase "CU20 Aceptar política\nde privacidad" as CU20
 }
 V --> CU01
 V --> CU02
@@ -56,6 +57,7 @@ Dv --> CU17
 Au --> CU11
 GA --> CU17
 CU07 ..> CU08 : <<include>>
+CU01 ..> CU20 : <<include>>
 CU12 ..> CU11 : <<extend>>
 CU14 ..> CU11 : <<extend>>
 CU15 ..> CU11 : <<extend>>

@@ -4,22 +4,34 @@ autonumber
 actor Visitante
 boundary "Pantalla de acceso" as UI
 control "Controlador de\nautenticación" as C
+entity "IntentoLogin" as I
 entity "Usuario" as E
 database Supabase
 Visitante -> UI : ingresar usuario y contraseña
 UI -> C : login(usuario, contraseña)
-C -> E : verificar credenciales
-E -> Supabase : buscar usuario (sin distinguir mayúsculas)
-Supabase --> E : candidatos
-E -> E : comparar hash bcrypt
-alt credenciales válidas
-  E -> Supabase : actualizar último acceso
-  E --> C : éxito, usuario registrado
-  C --> UI : éxito
-  UI --> Visitante : mostrar Dashboard
-else credenciales inválidas
-  E --> C : error
-  C --> UI : error
-  UI --> Visitante : «Usuario o contraseña incorrectos»
+C -> I : consultar intentos recientes
+I -> Supabase : intentos desde el último acceso correcto
+Supabase --> I : intentos
+alt cuenta bloqueada (5 fallos en 15 min; administrador: 3 en 30 min)
+  C -> I : registrar intento rechazado (bloqueado)
+  C --> UI : minutos restantes del bloqueo
+  UI --> Visitante : «Cuenta bloqueada temporalmente»
+else cuenta disponible
+  alt nombre del administrador
+    C -> C : comparar con el hash bcrypt de los secretos
+  else usuario normal
+    C -> E : verificar credenciales
+    E -> Supabase : buscar usuario (sin distinguir mayúsculas)
+    Supabase --> E : candidatos
+    E -> E : comparar hash bcrypt
+  end
+  C -> I : registrar intento (éxito o fallo, IP y navegador)
+  alt credenciales válidas
+    C --> UI : éxito y rol
+    UI --> Visitante : Dashboard o panel de administración
+  else credenciales inválidas
+    C --> UI : error
+    UI --> Visitante : «Usuario o contraseña incorrectos»
+  end
 end
 @enduml

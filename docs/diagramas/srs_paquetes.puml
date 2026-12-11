@@ -3,7 +3,13 @@
 !pragma layout smetana
 left to right direction
 package "Motor de Integridad Multibase NoSQL" {
-  package "Seguridad y acceso\n(sesiones con expiración)" as P1 {
+  package "Seguridad y acceso" as P1 {
+    package "Sesiones con expiración" as P11 {
+    }
+    package "Bloqueo temporal" as P12 {
+    }
+    package "Privacidad" as P13 {
+    }
   }
   package "Gestión de conexiones" as P2 {
   }
@@ -20,6 +26,14 @@ package "Motor de Integridad Multibase NoSQL" {
   package "Monitoreo\n(historial, logs, telemetría)" as P6 {
   }
   package "Comunidad" as P7 {
+  }
+  package "Administración" as P9 {
+    package "Panel y métricas" as P91 {
+    }
+    package "Alertas de seguridad" as P92 {
+    }
+    package "Gestión de cuentas\ny bitácora" as P93 {
+    }
   }
   package "Integraciones" as P8 {
     package "CLI motor" as P81 {
@@ -40,4 +54,6 @@ P7 ..> P1 : <<usa>>
 P8 ..> P4 : <<usa>>
 P8 ..> P5 : <<usa>>
 P8 ..> P2 : <<usa>>
+P9 ..> P1 : <<usa>>
+P9 ..> P6 : <<usa>>
 @enduml

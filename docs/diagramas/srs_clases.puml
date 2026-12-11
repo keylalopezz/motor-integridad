@@ -8,6 +8,8 @@ class Usuario {
   passwordHash : texto
   creadoEn : fecha
   ultimoAcceso : fecha
+  privacidadAceptadaEn : fecha
+  privacidadVersion : texto
 }
 class Conexion {
   motor : TipoMotor
@@ -42,6 +44,32 @@ class Violacion {
   datoAfectado : JSON
   detectadoEn : fecha
 }
+class IntentoLogin {
+  usuario : texto
+  ip : texto
+  exito : booleano
+  bloqueado : booleano
+  creadoEn : fecha
+}
+class Sesion {
+  inicio : fecha
+  fin : fecha
+  ip : texto
+  navegador : texto
+}
+class Administrador {
+  usuario : texto
+  passwordHash : texto
+}
+class EntradaBitacora {
+  accion : texto
+  detalle : JSON
+  creadoEn : fecha
+}
+class AlertaSeguridad {
+  nivel : critica | alta | media
+  titulo : texto
+}
 class Reporte {
   violaciones : lista
   generarPDF()
@@ -61,5 +89,10 @@ Regla "1" -- "0..*" Violacion : genera >
 Usuario "1" -- "0..*" Violacion : audita >
 Reporte o-- "0..*" Violacion
 Conexion ..> TipoMotor
+Usuario "1" -- "0..*" Sesion : abre >
+Usuario "1" -- "0..*" IntentoLogin : registra >
+Administrador "1" -- "0..*" EntradaBitacora : deja >
+Administrador ..> AlertaSeguridad : revisa >
+AlertaSeguridad ..> IntentoLogin : se deriva de >
 Regla ..> TipoMotor
 @enduml

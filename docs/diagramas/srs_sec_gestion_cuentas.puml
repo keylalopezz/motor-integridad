@@ -1,0 +1,26 @@
+@startuml
+!include estilo.iuml
+autonumber
+actor "Administrador de\nla plataforma" as AD
+boundary "Panel: Gestionar usuarios" as UI
+control "GestionUsuarios" as G
+control "BitacoraAdmin" as B
+database Supabase
+AD -> UI : seleccionar cuenta
+alt restablecer contraseña
+  AD -> UI : «Generar contraseña temporal»
+  UI -> G : restablecer_password(id)
+  G -> G : generar contraseña aleatoria y hash bcrypt
+  G -> Supabase : actualizar password_hash
+  G --> UI : contraseña temporal (se muestra una vez)
+  UI -> B : registrar("restablecer_password", usuario)
+else eliminar cuenta
+  AD -> UI : marcar casilla y escribir «ELIMINAR»
+  UI -> G : eliminar(id)
+  G -> Supabase : borrar usuario (cascada: conexiones, reglas,\nanomalías, actividad y sesiones; se conservan los intentos)
+  G --> UI : cuenta eliminada
+  UI -> B : registrar("eliminar_usuario", usuario, datos borrados)
+end
+B -> Supabase : insertar en bitacora_admin
+UI --> AD : mensaje de resultado
+@enduml

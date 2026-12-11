@@ -1,0 +1,39 @@
+@startuml
+!include estilo.iuml
+!pragma layout smetana
+left to right direction
+actor "Administrador de\nla plataforma" as AD
+actor "Supabase\n<<sistema>>" as SB
+rectangle "Panel de administración" {
+  usecase "CU21 Iniciar sesión\ncomo administrador" as CU21
+  usecase "CU22 Consultar\ndashboard global" as CU22
+  usecase "CU23 Consultar usuarios\ny ficha de usuario" as CU23
+  usecase "CU24 Revisar alertas\nde seguridad" as CU24
+  usecase "CU25 Consultar\nintentos fallidos" as CU25
+  usecase "CU26 Consultar salud\nde la plataforma" as CU26
+  usecase "CU27 Gestionar cuentas\nde usuario" as CU27
+  usecase "CU28 Consultar bitácora\ndel administrador" as CU28
+  usecase "CU29 Exportar resumen\nen Excel y PDF" as CU29
+  usecase "Registrar acción\nen la bitácora" as REG
+}
+AD --> CU21
+AD --> CU22
+AD --> CU23
+AD --> CU24
+AD --> CU25
+AD --> CU26
+AD --> CU27
+AD --> CU28
+CU29 ..> CU22 : <<extend>>
+CU29 ..> CU23 : <<extend>>
+CU27 ..> REG : <<include>>
+CU23 ..> REG : <<include>>
+CU29 ..> REG : <<include>>
+REG --> SB
+note right of CU27
+  Eliminar cuenta o
+  restablecer contraseña.
+  Nunca muestra datos ni
+  credenciales del usuario.
+end note
+@enduml

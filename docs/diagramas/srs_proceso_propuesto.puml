@@ -21,6 +21,8 @@ endif
 :Registra las violaciones\nen la auditoría;
 |Auditor interno|
 :Consulta el dashboard;
-:Descarga el reporte PDF\ncon sugerencias;
+:Descarga el reporte PDF\no Excel con sugerencias;
+|Administrador de la plataforma|
+:Revisa alertas de seguridad\ny salud de la plataforma;
 stop
 @enduml
