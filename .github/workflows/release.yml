@@ -24,8 +24,8 @@ jobs:
     name: Pruebas
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -37,7 +37,7 @@ jobs:
     needs: pruebas
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Empaquetar aplicación
         run: |
           mkdir -p build
@@ -68,7 +68,7 @@ jobs:
       SUPA_USER: ${{ secrets.LIQUIBASE_USERNAME }}
       SUPA_PASS: ${{ secrets.LIQUIBASE_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Migrar base de datos (Liquibase)
         if: env.SUPA_URL != ''
         run: bash scripts/liquibase.sh
